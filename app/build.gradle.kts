@@ -17,7 +17,7 @@ android {
         buildConfigField("String", "API_BASE_URL", "\"https://186.242.208.72:8443\"")
         // Solo ABIs de móvil: el resto solo engorda el APK y el tiempo de compilación.
         ndk {
-            abiFilters += listOf("arm64-v8a", "armeabi-v7a")
+            abiFilters += listOf("arm64-v8a")
         }
     }
 
