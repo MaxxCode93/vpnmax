@@ -1,5 +1,7 @@
 package cu.maxwell.vpnmax.ui.status
 
+import android.app.Activity
+import android.net.VpnService
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
@@ -36,6 +38,7 @@ import cu.maxwell.vpnmax.core.network.Account
 import cu.maxwell.vpnmax.core.network.ApiClient
 import cu.maxwell.vpnmax.core.network.ApiException
 import cu.maxwell.vpnmax.core.vpn.AwgConfig
+import cu.maxwell.vpnmax.core.vpn.AwgEngine
 import cu.maxwell.vpnmax.ui.theme.VpnMaxColors
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -57,6 +60,14 @@ fun StatusScreen(api: ApiClient, tokenStore: TokenStore, onLogout: () -> Unit) {
     var busy by remember { mutableStateOf(false) }
     var pendingProfile by remember { mutableStateOf<String?>(null) }
     var awg by remember { mutableStateOf<AwgConfig?>(null) }
+    var rawConfig by remember { mutableStateOf<String?>(null) }
+    val engine = remember { AwgEngine(context) }
+    var tunnelUp by remember { mutableStateOf(engine.refreshState().name == "UP") }
+
+    // Android exige permiso explícito del usuario para crear la interfaz VPN.
+    val vpnPermission = rememberLauncherForActivityResult(
+        ActivityResultContracts.StartActivityForResult(),
+    ) { result -> tunnelUp = result.resultCode == Activity.RESULT_OK }
 
     val saveProfile = rememberLauncherForActivityResult(
         ActivityResultContracts.CreateDocument("application/x-openvpn-profile"),
@@ -185,24 +196,60 @@ fun StatusScreen(api: ApiClient, tokenStore: TokenStore, onLogout: () -> Unit) {
             OutlinedButton(
                 enabled = !busy,
                 onClick = {
-                    busy = true
                     message = null
-                    scope.launch {
-                        try {
-                            val raw = withContext(Dispatchers.IO) { api.amneziawgConfig() }
-                            awg = AwgConfig.parse(raw)
-                            message = "Túnel listo para ${awg?.address} → ${awg?.endpointHost}:${awg?.endpointPort}"
-                        } catch (exc: Exception) {
-                            message = describe(exc)
-                        } finally {
-                            busy = false
+                    if (tunnelUp) {
+                        busy = true
+                        scope.launch {
+                            try {
+                                val state = withContext(Dispatchers.IO) {
+                                    engine.disconnect()
+                                    engine.refreshState()
+                                }
+                                tunnelUp = state.name == "UP"
+                                message = "Túnel desconectado."
+                            } catch (exc: Exception) {
+                                message = "No se pudo desconectar: ${exc.message}"
+                            } finally {
+                                busy = false
+                            }
+                        }
+                    } else {
+                        val intent = VpnService.prepare(context)
+                        if (intent != null) {
+                            vpnPermission.launch(intent)
+                            message = "Acepta el permiso de VPN de Android y volveré a conectar."
+                        } else {
+                            busy = true
+                            scope.launch {
+                                try {
+                                    val raw = withContext(Dispatchers.IO) { api.amneziawgConfig() }
+                                    awg = AwgConfig.parse(raw)
+                                    rawConfig = raw
+                                    withContext(Dispatchers.IO) { engine.connect(raw) }
+                                    val state = engine.refreshState()
+                                    tunnelUp = state.name == "UP"
+                                    message = if (tunnelUp) {
+                                        "Conectado. ${engine.statistics()}"
+                                    } else {
+                                        "El túnel no arrancó (revisa el log)."
+                                    }
+                                } catch (exc: Exception) {
+                                    message = "No se pudo conectar: ${exc.message}"
+                                } finally {
+                                    busy = false
+                                }
+                            }
                         }
                     }
                 },
                 shape = RoundedCornerShape(18.dp),
                 modifier = Modifier.fillMaxWidth().height(50.dp),
             ) {
-                Text("Preparar túnel AmneziaWG", color = VpnMaxColors.Aurora, fontSize = 15.sp)
+                Text(
+                    text = if (tunnelUp) "Desconectar túnel" else "Conectar túnel",
+                    color = VpnMaxColors.Aurora,
+                    fontSize = 15.sp,
+                )
             }
 
             if (awg != null) {

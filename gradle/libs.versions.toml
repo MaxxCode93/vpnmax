@@ -11,6 +11,10 @@ okhttp = "5.5.1"
 serialization = "1.13.0"
 
 [libraries]
+androidx-annotation = { module = "androidx.annotation:annotation", version = "1.7.1" }
+androidx-collection = { module = "androidx.collection:collection", version = "1.4.0" }
+jsr305 = { module = "com.google.code.findbugs:jsr305", version = "3.0.2" }
+junit = { module = "junit:junit", version = "4.13.2" }
 androidx-core-ktx = { module = "androidx.core:core-ktx", version.ref = "coreKtx" }
 androidx-activity-compose = { module = "androidx.activity:activity-compose", version.ref = "activityCompose" }
 androidx-lifecycle-runtime-compose = { module = "androidx.lifecycle:lifecycle-runtime-compose", version.ref = "lifecycle" }
@@ -28,3 +32,4 @@ kotlinx-serialization-json = { module = "org.jetbrains.kotlinx:kotlinx-serializa
 [plugins]
 android-application = { id = "com.android.application", version.ref = "agp" }
 kotlin-compose = { id = "org.jetbrains.kotlin.plugin.compose", version.ref = "kotlin" }
+android-library = { id = "com.android.library", version.ref = "agp" }

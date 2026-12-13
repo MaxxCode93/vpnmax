@@ -16,3 +16,4 @@ dependencyResolutionManagement {
 
 rootProject.name = "vpnmax"
 include(":app")
+include(":tunnel")
