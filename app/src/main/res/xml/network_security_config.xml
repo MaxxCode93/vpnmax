@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Confianza TLS de VPN Max.
+
+  Sin dominio propio la API se sirve con nuestro certificado, así que la app NO
+  confía en cualquier CA pública: solo en el certificado que lleva dentro
+  (res/raw/api_cert.pem) y en el almacén del sistema. Es la forma nativa de
+  Android de hacer pinning, y funciona con OkHttp sin parchear nada.
+-->
+<network-security-config>
+    <base-config cleartextTrafficPermitted="false">
+        <trust-anchors>
+            <certificates src="@raw/api_cert" />
+            <certificates src="system" />
+        </trust-anchors>
+    </base-config>
+</network-security-config>

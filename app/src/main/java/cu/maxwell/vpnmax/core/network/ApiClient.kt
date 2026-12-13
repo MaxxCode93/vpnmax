@@ -2,11 +2,8 @@ package cu.maxwell.vpnmax.core.network
 
 import cu.maxwell.vpnmax.BuildConfig
 import cu.maxwell.vpnmax.core.crypto.TokenStore
-import java.security.SecureRandom
 import java.util.concurrent.TimeUnit
-import javax.net.ssl.SSLContext
-import javax.net.ssl.SSLSocketFactory
-import javax.net.ssl.TrustManager
+import okhttp3.CertificatePinner
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
@@ -16,27 +13,27 @@ import org.json.JSONObject
 /**
  * Cliente HTTP de VPN Max.
  *
- * Sin dominio, la confianza no viene de una CA pública sino del pin SHA-256
- * del certificado del servidor (TlsPinning.API_SHA256). El HostnameVerifier
- * se relaja porque la identidad ya la garantiza el fingerprint.
+ * La confianza TLS no se parchea a mano: la resuelve Android con
+ * `network_security_config.xml`, que solo acepta el certificado de la API
+ * (res/raw/api_cert.pem) además del almacén del sistema. Encima va un
+ * `CertificatePinner` con la clave pública del servidor: si alguien presenta
+ * otro certificado, OkHttp corta antes de enviar nada.
  */
 class ApiClient(private val tokenStore: TokenStore) {
 
     private val json = "application/json".toMediaType()
 
     private val client = OkHttpClient.Builder()
-        .sslSocketFactory(pinnedSocketFactory(), PinnedTrustManager(TlsPinning.API_SHA256))
-        .hostnameVerifier { _, _ -> true }
+        .certificatePinner(
+            CertificatePinner.Builder()
+                // SHA-256 de la clave pública del certificado de la API (SPKI).
+                .add(TlsPinning.API_HOST, "sha256/${TlsPinning.API_SPKI_SHA256}")
+                .build(),
+        )
         .connectTimeout(15, TimeUnit.SECONDS)
         .readTimeout(20, TimeUnit.SECONDS)
         .retryOnConnectionFailure(false)
         .build()
-
-    private fun pinnedSocketFactory(): SSLSocketFactory {
-        val context = SSLContext.getInstance("TLS")
-        context.init(null, arrayOf<TrustManager>(PinnedTrustManager(TlsPinning.API_SHA256)), SecureRandom())
-        return context.socketFactory
-    }
 
     fun postRaw(path: String, body: String, token: String? = null): String? {
         val builder = Request.Builder()

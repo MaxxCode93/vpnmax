@@ -199,7 +199,7 @@ fun LoginScreen(api: ApiClient, tokenStore: TokenStore, onLoggedIn: () -> Unit) 
                                         403 -> "esa cuenta está suspendida"
                                         422 -> "revisa el correo y usa 8+ caracteres"
                                         429 -> "demasiados intentos, espera unos minutos"
-                                        else -> "no se pudo conectar con el servidor"
+                                        else -> "no se pudo conectar (${exc.javaClass.simpleName})"
                                     }
                                 } finally {
                                     busy = false
