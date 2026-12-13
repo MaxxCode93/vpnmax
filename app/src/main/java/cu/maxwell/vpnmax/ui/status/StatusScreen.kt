@@ -112,24 +112,25 @@ fun StatusScreen(api: ApiClient, tokenStore: TokenStore, onLogout: () -> Unit) {
             if (account == null) {
                 Text("Cargando tu cuenta…", color = VpnMaxColors.Muted, fontSize = 14.sp)
             } else {
+                val acc = account ?: return@Column
                 Text(
-                    text = account.plan ?: "Sin plan activo",
+                    text = acc.plan ?: "Sin plan activo",
                     fontSize = 22.sp,
                     fontWeight = FontWeight.SemiBold,
                     color = VpnMaxColors.Text,
                 )
                 Text(
                     text = when {
-                        account.expiresAt != null -> "Vence: ${account.expiresAt}"
+                        acc.expiresAt != null -> "Vence: ${acc.expiresAt}"
                         else -> "Aún no hay suscripción asociada"
                     },
                     fontSize = 13.sp,
                     color = VpnMaxColors.Muted,
                     modifier = Modifier.padding(top = 8.dp),
                 )
-                if (account.trafficGb != null) {
+                if (acc.trafficGb != null) {
                     Text(
-                        text = "Tráfico: ${account.trafficGb} GB",
+                        text = "Tráfico: ${acc.trafficGb} GB",
                         fontSize = 13.sp,
                         color = VpnMaxColors.Muted,
                         modifier = Modifier.padding(top = 4.dp),
