@@ -7,7 +7,9 @@ Decisiones de diseño:
   agrupadas; buscador instantáneo y avisos de resultado.
 - Autenticación: contraseña argon2id en `/opt/vpnmax/admin.hash` y cookie firmada.
 """
+import base64
 import html
+import json
 from datetime import datetime, timedelta, timezone
 
 import jwt
@@ -155,11 +157,29 @@ def _session_ok(request: Request) -> bool:
     return claims.get("typ") == "admin" and claims.get("sub") == settings().admin_username
 
 
+FLASH = "vpnmax_flash"
+
+
 def _redirect(aviso: str | None = None, mal: bool = False) -> RedirectResponse:
-    url = "/admin"
+    """Aviso del resultado en una cookie de un solo uso: la URL queda limpia."""
+    response = RedirectResponse("/admin", status_code=303)
     if aviso:
-        url += "?aviso=" + html.escape(aviso, quote=True) + ("&mal=1" if mal else "")
-    return RedirectResponse(url, status_code=303)
+        payload = base64.urlsafe_b64encode(
+            json.dumps({"m": aviso, "bad": mal}).encode()
+        ).decode()
+        response.set_cookie(FLASH, payload, max_age=120, httponly=True, samesite="strict")
+    return response
+
+
+def _take_flash(request: Request) -> tuple[str | None, bool]:
+    raw = request.cookies.get(FLASH)
+    if not raw:
+        return None, False
+    try:
+        data = json.loads(base64.urlsafe_b64decode(raw.encode()).decode())
+        return str(data.get("m")), bool(data.get("bad"))
+    except Exception:
+        return None, False
 
 
 # ------------------------------------------------------------------- utilidades
@@ -212,7 +232,7 @@ def _login_page(aviso: str | None = None, mal: bool = False) -> Response:
     <input type="password" name="clave" placeholder="contraseña" autocomplete="current-password" required>
     <button class="btn">Entrar</button>
   </form>
-  <p class="foot">Sesión de 12 h · límite de 5 intentos cada 10 min</p>
+
 </div>""",
     )
 
@@ -304,9 +324,10 @@ def _user_card(user: User, sub: Subscription | None, plan: Plan | None, plans: l
 
 
 @router.get("")
-def index(request: Request, aviso: str | None = None, mal: int = 0, db: Session = Depends(get_db)):
+def index(request: Request, db: Session = Depends(get_db)):
+    aviso, mal = _take_flash(request)
     if not _session_ok(request):
-        return _login_page(aviso, bool(mal))
+        return _login_page(aviso, mal)
 
     plans = db.scalars(select(Plan).where(Plan.is_active.is_(True))).all()
     users = db.scalars(select(User).order_by(User.id.desc())).all()
@@ -350,7 +371,10 @@ def index(request: Request, aviso: str | None = None, mal: int = 0, db: Session 
 
 <section class="grid">{''.join(cards) or '<div class="card">Todavía no hay cuentas.</div>'}</section>"""
 
-    return _page("panel", body, _logout())
+    response = _page("panel", body, _logout())
+    if aviso:  # se muestra una vez y se borra
+        response.delete_cookie(FLASH)
+    return response
 
 
 # --------------------------------------------------------------------- acciones
