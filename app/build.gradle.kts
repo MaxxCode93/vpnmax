@@ -14,7 +14,7 @@ android {
         targetSdk = 36
         versionCode = 1
         versionName = "0.1.0"
-        buildConfigField("String", "API_BASE_URL", "\"https://api.rhasoft.tech\"")
+        buildConfigField("String", "API_BASE_URL", "\"https://186.242.208.72:8443\"")
     }
 
     buildTypes {
