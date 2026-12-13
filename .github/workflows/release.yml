@@ -22,6 +22,14 @@ jobs:
       - name: Gradle
         uses: gradle/actions/setup-gradle@v4
 
+      - name: Generar gradle wrapper si falta
+        run: |
+          if [ ! -f gradle/wrapper/gradle-wrapper.jar ]; then
+            curl -fsSL -o /tmp/gradle.zip https://services.gradle.org/distributions/gradle-9.8.0-bin.zip
+            unzip -q /tmp/gradle.zip -d /tmp/gradle
+            /tmp/gradle/gradle-9.8.0/bin/gradle wrapper --gradle-version 9.8.0
+          fi
+
       - name: Compilar APK de release (R8 + shrink)
         run: ./gradlew :app:assembleRelease --no-daemon
 
