@@ -19,6 +19,7 @@ class Me(BaseModel):
     traffic_gb: int | None = None
     used_gb: float | None = None
     remaining_gb: float | None = None
+    unlimited: bool = False
     max_devices: int | None = None
 
 

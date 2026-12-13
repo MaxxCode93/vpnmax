@@ -9,7 +9,7 @@ Reglas acordadas con el usuario (2026-12-13):
 """
 from datetime import datetime, timedelta
 
-from sqlalchemy import select
+from sqlalchemy import or_, select
 from sqlalchemy.orm import Session
 
 from .models import Plan, Subscription, User
@@ -22,7 +22,10 @@ def active_subscription(db: Session, user: User) -> Subscription | None:
         .where(
             Subscription.user_id == user.id,
             Subscription.is_active.is_(True),
-            Subscription.expires_at > datetime.utcnow(),
+            or_(
+                Subscription.unlimited.is_(True),
+                Subscription.expires_at > datetime.utcnow(),
+            ),
         )
         .order_by(Subscription.expires_at.desc())
     )
@@ -86,10 +89,35 @@ def cut(db: Session, user: User) -> Subscription | None:
 
 def summary(sub: Subscription | None) -> dict:
     if sub is None:
-        return {"plan": None, "used_gb": None, "remaining_gb": None, "expires_at": None}
+        return {"plan": None, "used_gb": None, "remaining_gb": None, "expires_at": None,
+                "unlimited": False}
     return {
         "used_gb": round(sub.traffic_used_bytes / 1024**3, 3),
-        "remaining_gb": round(sub.remaining_bytes / 1024**3, 3),
-        "traffic_gb": sub.traffic_gb,
-        "expires_at": sub.expires_at.isoformat(),
+        "remaining_gb": None if sub.unlimited else round(sub.remaining_bytes / 1024**3, 3),
+        "traffic_gb": None if sub.unlimited else sub.traffic_gb,
+        "expires_at": None if sub.unlimited else sub.expires_at.isoformat(),
+        "unlimited": sub.unlimited,
     }
+
+
+def set_unlimited(db: Session, user: User, enabled: bool) -> Subscription:
+    """Marca la suscripción como ilimitada (sin cuota ni vencimiento) o lo revierte."""
+    sub = active_subscription(db, user)
+    now = datetime.utcnow()
+    if sub is None:
+        plan = db.scalar(select(Plan).order_by(Plan.traffic_gb.desc()))
+        if plan is None:
+            raise ValueError("No hay planes configurados")
+        sub = Subscription(
+            user_id=user.id,
+            plan_id=plan.id,
+            starts_at=now,
+            expires_at=now + timedelta(days=plan.days),
+            traffic_gb=plan.traffic_gb,
+        )
+        db.add(sub)
+    sub.unlimited = enabled
+    if not enabled and sub.expires_at <= now:
+        sub.expires_at = now + timedelta(days=30)
+    db.commit()
+    return sub

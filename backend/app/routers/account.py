@@ -43,9 +43,10 @@ def me(user: User = Depends(current_user), db: Session = Depends(get_db)):
         email=user.email,
         plan=plan.name if plan else None,
         expires_at=data["expires_at"],
-        traffic_gb=sub.traffic_gb if sub else None,
+        traffic_gb=data["traffic_gb"],
         used_gb=data["used_gb"],
         remaining_gb=data["remaining_gb"],
+        unlimited=data["unlimited"],
         max_devices=plan.max_devices if plan else None,
     )
 

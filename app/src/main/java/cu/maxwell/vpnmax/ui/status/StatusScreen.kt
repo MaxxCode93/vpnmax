@@ -141,7 +141,14 @@ fun StatusScreen(api: ApiClient, tokenStore: TokenStore, onLogout: () -> Unit) {
                     color = VpnMaxColors.Muted,
                     modifier = Modifier.padding(top = 8.dp),
                 )
-                if (acc.remainingGb != null) {
+                if (acc.unlimited) {
+                    Text(
+                        text = "Plan ILIMITADO · sin cuota ni vencimiento",
+                        fontSize = 15.sp,
+                        color = VpnMaxColors.Aurora,
+                        modifier = Modifier.padding(top = 6.dp),
+                    )
+                } else if (acc.remainingGb != null) {
                     Text(
                         text = "Te quedan %.2f GB de %d GB".format(acc.remainingGb, acc.trafficGb ?: 0),
                         fontSize = 14.sp,

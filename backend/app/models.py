@@ -43,6 +43,8 @@ class Subscription(Base):
     # Acumulados: al comprar otro plan se SUMAN GB y días al que ya está activo.
     traffic_gb: Mapped[int] = mapped_column(Integer, default=0)
     traffic_used_bytes: Mapped[int] = mapped_column(BigInteger, default=0)
+    # Plan ilimitado: ni cuota ni vencimiento. Se da a mano desde el panel.
+    unlimited: Mapped[bool] = mapped_column(Boolean, default=False)
 
     @property
     def quota_bytes(self) -> int:
@@ -50,6 +52,8 @@ class Subscription(Base):
 
     @property
     def remaining_bytes(self) -> int:
+        if self.unlimited:
+            return 10**15  # centinela: siempre queda saldo
         return max(0, self.quota_bytes - self.traffic_used_bytes)
 
 

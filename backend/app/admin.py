@@ -20,7 +20,7 @@ from sqlalchemy import func, select
 
 from .db import SessionLocal
 from .models import Plan, Subscription, User
-from .subscriptions import active_subscription, cut, extend, grant, summary
+from .subscriptions import active_subscription, cut, extend, grant, set_unlimited, summary
 
 
 def _user(db, email: str) -> User:
@@ -88,6 +88,13 @@ def cmd_extend(db, email: str, days: int) -> None:
     print(f"OK {user.email}: vence ahora {sub.expires_at.isoformat()}")
 
 
+def cmd_unlimited(db, email: str, quitar: bool) -> None:
+    user = _user(db, email)
+    sub = set_unlimited(db, user, not quitar)
+    estado = "ILIMITADO (sin cuota ni vencimiento)" if sub.unlimited else "plan normal"
+    print(f"OK {user.email}: {estado}")
+
+
 def cmd_cut(db, email: str) -> None:
     user = _user(db, email)
     if cut(db, user) is None:
@@ -110,6 +117,9 @@ def main() -> None:
     p_extend = sub.add_parser("extend", help="sumar días")
     p_extend.add_argument("email")
     p_extend.add_argument("days", type=int)
+    p_unl = sub.add_parser("unlimited", help="plan ilimitado sin vencimiento")
+    p_unl.add_argument("email")
+    p_unl.add_argument("--quitar", action="store_true", help="volver a plan normal")
     p_cut = sub.add_parser("cut", help="cortar el acceso")
     p_cut.add_argument("email")
 
@@ -123,6 +133,8 @@ def main() -> None:
             cmd_grant(db, args.email, args.plan, not args.no_stack)
         elif args.cmd == "extend":
             cmd_extend(db, args.email, args.days)
+        elif args.cmd == "unlimited":
+            cmd_unlimited(db, args.email, args.quitar)
         elif args.cmd == "cut":
             cmd_cut(db, args.email)
 

@@ -8,6 +8,7 @@ from sqlalchemy.orm import Session
 from ..db import get_db
 from ..models import User
 from ..schemas import Credentials, TokenPair
+from ..ratelimit import key_for, limiter
 from ..security import create_token, decode_token, hash_password, verify_password
 
 router = APIRouter(prefix="/auth", tags=["auth"])
@@ -28,11 +29,22 @@ def register(payload: Credentials, db: Session = Depends(get_db)):
 
 @router.post("/login", response_model=TokenPair)
 def login(payload: Credentials, db: Session = Depends(get_db)):
+    key = key_for("app", payload.email)
+    espera = limiter.remaining_lock(key)
+    if espera:
+        raise HTTPException(
+            status_code=429,
+            detail=f"Demasiados intentos. Espera {espera // 60 + 1} minuto(s).",
+            headers={"Retry-After": str(espera)},
+        )
+
     user = db.scalar(select(User).where(User.email == payload.email))
     if user is None or not verify_password(payload.password, user.password_hash):
+        limiter.register_failure(key)
         raise HTTPException(status_code=401, detail="Credenciales incorrectas")
     if not user.is_active:
         raise HTTPException(status_code=403, detail="Cuenta suspendida")
+    limiter.register_success(key)
 
     user.last_login = datetime.utcnow()
     db.commit()

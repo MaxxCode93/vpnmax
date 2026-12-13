@@ -77,7 +77,8 @@ def authenticate(payload: Credentials, db: Session = Depends(get_db)):
         "ok": True,
         "user_id": user.id,
         "email": user.email,
-        "remaining_gb": round(sub.remaining_bytes / 1024**3, 3),
+        "unlimited": sub.unlimited,
+        "remaining_gb": None if sub.unlimited else round(sub.remaining_bytes / 1024**3, 3),
     }
 
 
@@ -175,7 +176,7 @@ def peers(request: Request, db: Session = Depends(get_db)):
         user = db.get(User, sub.user_id)
         if user is None or not user.is_active:
             continue
-        if sub.expires_at <= datetime.utcnow() or sub.remaining_bytes <= 0:
+        if not sub.unlimited and (sub.expires_at <= datetime.utcnow() or sub.remaining_bytes <= 0):
             continue
         for device in db.scalars(
             select(Device).where(

@@ -19,8 +19,9 @@ from sqlalchemy.orm import Session
 from .config import settings
 from .db import get_db
 from .models import Device, Plan, Subscription, User
+from .ratelimit import key_for, limiter
 from .security import hash_password
-from .subscriptions import active_subscription, cut, extend, grant, summary
+from .subscriptions import active_subscription, cut, extend, grant, set_unlimited, summary
 
 router = APIRouter(prefix="/admin", tags=["admin"])
 _hasher = PasswordHasher()
@@ -106,6 +107,17 @@ a {{ color:#22d3ee; }}
 <header><h1>VPN MAX · {_esc(title)}</h1>{extra}</header>
 <main>{body}</main></body></html>""",
         media_type="text/html",
+        headers={
+            "Content-Security-Policy": (
+                "default-src 'none'; style-src 'unsafe-inline'; form-action 'self'; "
+                "base-uri 'none'; frame-ancestors 'none'"
+            ),
+            "X-Frame-Options": "DENY",
+            "X-Content-Type-Options": "nosniff",
+            "Referrer-Policy": "no-referrer",
+            "X-Robots-Tag": "noindex, nofollow",
+            "Cache-Control": "no-store",
+        },
     )
 
 
@@ -149,12 +161,19 @@ def _user_rows(db: Session) -> str:
             for d in devices
         ) or '<div class="muted">sin dispositivos</div>'
 
-        estado = (
-            f'<span class="good">{_esc(plan.name)}</span> · restante <b>{data["remaining_gb"]}</b> GB '
-            f'· usado {data["used_gb"]} GB · vence {_esc(data["expires_at"])}'
-            if sub
-            else '<span class="bad">sin plan activo</span>'
-        )
+        if sub and sub.unlimited:
+            estado = (
+                '<span class="good">ILIMITADO</span> · sin cuota ni vencimiento '
+                f'· usado {data["used_gb"]} GB'
+            )
+        elif sub:
+            estado = (
+                f'<span class="good">{_esc(plan.name)}</span> · restante <b>{data["remaining_gb"]}</b> GB '
+                f'· usado {data["used_gb"]} GB · vence {_esc(data["expires_at"])}'
+            )
+        else:
+            estado = '<span class="bad">sin plan activo</span>'
+
 
         rows.append(
             f"""<tr>
@@ -169,6 +188,9 @@ def _user_rows(db: Session) -> str:
 <form method="post" action="/admin/users/{user.id}/extend">
   <input type="number" name="days" value="30" min="1" max="365" style="width:80px">
   <button class="ghost">+ días</button>
+</form>
+<form method="post" action="/admin/users/{user.id}/unlimited">
+  <button class="ghost">{'Quitar ilimitado' if sub and sub.unlimited else 'Ilimitado'}</button>
 </form>
 <form method="post" action="/admin/users/{user.id}/cut"><button class="ghost">Cortar</button></form>
 <form method="post" action="/admin/users/{user.id}/password">
@@ -216,8 +238,25 @@ def index(request: Request, db: Session = Depends(get_db)):
 
 @router.post("/login")
 def login(request: Request, usuario: str = Form(""), clave: str = Form("")):
+    client = request.client.host if request.client else "desconocido"
+    key = key_for("admin", usuario, client)
+
+    espera = limiter.remaining_lock(key)
+    if espera:
+        return _page(
+            "entrar",
+            '<div class="card bad">Demasiados intentos fallidos desde esta conexión. '
+            f'Espera {espera // 60 + 1} minuto(s) e inténtalo otra vez.</div>',
+        )
+
     if usuario.strip().lower() != settings().admin_username or not _check_password(clave):
-        return _page("entrar", '<div class="card bad">Usuario o contraseña incorrectos.</div>')
+        bloqueo = limiter.register_failure(key)
+        texto = "Usuario o contraseña incorrectos."
+        if bloqueo:
+            texto = f"Demasiados intentos fallidos: acceso bloqueado {bloqueo // 60} minutos."
+        return _page("entrar", f'<div class="card bad">{_esc(texto)}</div>')
+
+    limiter.register_success(key)
 
     exp = datetime.now(timezone.utc) + timedelta(hours=SESSION_HOURS)
     token = jwt.encode(
@@ -355,4 +394,22 @@ def revoke_device(request: Request, device_id: int, db: Session = Depends(get_db
     if device is not None:
         device.revoked_at = datetime.utcnow()
         db.commit()
+    return RedirectResponse("/admin", status_code=303)
+
+
+@router.post("/users/{user_id}/unlimited")
+def toggle_unlimited(request: Request, user_id: int, db: Session = Depends(get_db)):
+    """Da o quita el plan ilimitado (sin cuota y sin vencimiento)."""
+    if not _session_ok(request):
+        return RedirectResponse("/admin", status_code=303)
+    user = db.get(User, user_id)
+    if user is None:
+        return _page("panel", '<div class="card bad">Usuario inexistente.</div>')
+
+    actual = active_subscription(db, user)
+    activar = not (actual is not None and actual.unlimited)
+    try:
+        set_unlimited(db, user, activar)
+    except ValueError as exc:
+        return _page("panel", f'<div class="card bad">{_esc(exc)}</div>')
     return RedirectResponse("/admin", status_code=303)
