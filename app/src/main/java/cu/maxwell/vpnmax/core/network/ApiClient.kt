@@ -11,6 +11,7 @@ import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
+import org.json.JSONObject
 
 /**
  * Cliente HTTP de VPN Max.
@@ -71,7 +72,50 @@ class ApiClient(private val tokenStore: TokenStore) {
         }
     }
 
+    /** POST /auth/login. Guarda solo los tokens; la contraseña no se persiste. */
+    fun login(email: String, password: String): Session {
+        val payload = JSONObject()
+            .put("email", email)
+            .put("password", password)
+            .toString()
+        val body = postRaw("/auth/login", payload) ?: throw ApiException(0, "Respuesta vacía del servidor")
+        val parsed = JSONObject(body)
+        return Session(parsed.getString("access"), parsed.getString("refresh"))
+    }
+
+    /** GET /me: correo, plan y caducidad de la suscripción. */
+    fun me(): Account {
+        val token = tokenStore.access() ?: throw ApiException(401, "Sin sesión")
+        val body = getRaw("/me", token) ?: throw ApiException(0, "Respuesta vacía del servidor")
+        val parsed = JSONObject(body)
+        return Account(
+            email = parsed.optString("email"),
+            plan = textOrNull(parsed, "plan"),
+            expiresAt = textOrNull(parsed, "expires_at"),
+            trafficGb = if (parsed.isNull("traffic_gb")) null else parsed.optInt("traffic_gb"),
+        )
+    }
+
+    /** GET /connection/profile: devuelve el .ovpn ya personalizado. */
+    fun profile(device: String = "android"): String {
+        val token = tokenStore.access() ?: throw ApiException(401, "Sin sesión")
+        return getRaw("/connection/profile?device=$device", token)
+            ?: throw ApiException(0, "Respuesta vacía del servidor")
+    }
+
     fun accessToken(): String? = tokenStore.access()
+
+    private fun textOrNull(json: JSONObject, key: String): String? =
+        if (json.isNull(key)) null else json.optString(key).ifEmpty { null }
 }
+
+data class Session(val access: String, val refresh: String)
+
+data class Account(
+    val email: String,
+    val plan: String?,
+    val expiresAt: String?,
+    val trafficGb: Int?,
+)
 
 class ApiException(val status: Int, val body: String) : Exception("HTTP $status: $body")
