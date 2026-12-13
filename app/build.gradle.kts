@@ -5,12 +5,12 @@ plugins {
 
 android {
     namespace = "cu.maxwell.vpnmax"
-    compileSdk = 36
+    compileSdk = 37
 
     defaultConfig {
         applicationId = "cu.maxwell.vpnmax"
         minSdk = 26
-        targetSdk = 36
+        targetSdk = 37
         versionCode = 1
         versionName = "0.1.0"
         buildConfigField("String", "API_BASE_URL", "\"https://186.242.208.72:8443\"")
