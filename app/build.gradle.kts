@@ -15,6 +15,10 @@ android {
         versionCode = 1
         versionName = "0.1.0"
         buildConfigField("String", "API_BASE_URL", "\"https://186.242.208.72:8443\"")
+        // Solo ABIs de móvil: el resto solo engorda el APK y el tiempo de compilación.
+        ndk {
+            abiFilters += listOf("arm64-v8a", "armeabi-v7a")
+        }
     }
 
     buildTypes {
