@@ -105,6 +105,13 @@ class ApiClient(private val tokenStore: TokenStore) {
             ?: throw ApiException(0, "Respuesta vacía del servidor")
     }
 
+    /** GET /connection/amneziawg: config del túnel para ESTE dispositivo. */
+    fun amneziawgConfig(device: String = "android"): String {
+        val token = tokenStore.access() ?: throw ApiException(401, "Sin sesión")
+        return getRaw("/connection/amneziawg?device=$device", token)
+            ?: throw ApiException(0, "Respuesta vacía del servidor")
+    }
+
     fun accessToken(): String? = tokenStore.access()
 
     private fun textOrNull(json: JSONObject, key: String): String? =

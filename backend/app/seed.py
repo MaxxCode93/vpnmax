@@ -11,8 +11,8 @@ from .models import Plan, Subscription
 # Precios en pesos cubanos (CUP), pago manual.
 PLANS = [
     {"name": "1 GB mensual", "days": 30, "traffic_gb": 1, "max_devices": 1, "price_cup": 500},
-    {"name": "3 GB mensual", "days": 30, "traffic_gb": 3, "max_devices": 2, "price_cup": 700},
-    {"name": "5 GB mensual", "days": 30, "traffic_gb": 5, "max_devices": 3, "price_cup": 1000},
+    {"name": "3 GB mensual", "days": 30, "traffic_gb": 3, "max_devices": 1, "price_cup": 700},
+    {"name": "5 GB mensual", "days": 30, "traffic_gb": 5, "max_devices": 1, "price_cup": 1000},
 ]
 
 # Nombres del seeding anterior (30/100/300 GB): se retiran si nadie los usa.
@@ -23,6 +23,9 @@ MIGRATIONS = [
     "ALTER TABLE plans DROP COLUMN IF EXISTS price_cents",
     "ALTER TABLE subscriptions ADD COLUMN IF NOT EXISTS traffic_gb INT NOT NULL DEFAULT 0",
     "ALTER TABLE subscriptions ADD COLUMN IF NOT EXISTS traffic_used_bytes BIGINT NOT NULL DEFAULT 0",
+    "ALTER TABLE devices ADD COLUMN IF NOT EXISTS wg_private_key VARCHAR(90)",
+    "ALTER TABLE devices ADD COLUMN IF NOT EXISTS wg_public_key VARCHAR(90)",
+    "ALTER TABLE devices ADD COLUMN IF NOT EXISTS wg_ip VARCHAR(20)",
 ]
 
 

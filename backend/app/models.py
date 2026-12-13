@@ -63,6 +63,10 @@ class Device(Base):
     platform: Mapped[str] = mapped_column(String(40), default="android")
     vpn_ip: Mapped[str | None] = mapped_column(String(45), nullable=True)
     cert_serial: Mapped[str | None] = mapped_column(String(80), nullable=True)
+    # AmneziaWG: clave propia del dispositivo e IP fija en el túnel
+    wg_private_key: Mapped[str | None] = mapped_column(String(90), nullable=True)
+    wg_public_key: Mapped[str | None] = mapped_column(String(90), nullable=True)
+    wg_ip: Mapped[str | None] = mapped_column(String(20), nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
     revoked_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
 

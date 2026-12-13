@@ -35,6 +35,7 @@ import cu.maxwell.vpnmax.core.crypto.TokenStore
 import cu.maxwell.vpnmax.core.network.Account
 import cu.maxwell.vpnmax.core.network.ApiClient
 import cu.maxwell.vpnmax.core.network.ApiException
+import cu.maxwell.vpnmax.core.vpn.AwgConfig
 import cu.maxwell.vpnmax.ui.theme.VpnMaxColors
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -55,6 +56,7 @@ fun StatusScreen(api: ApiClient, tokenStore: TokenStore, onLogout: () -> Unit) {
     var message by remember { mutableStateOf<String?>(null) }
     var busy by remember { mutableStateOf(false) }
     var pendingProfile by remember { mutableStateOf<String?>(null) }
+    var awg by remember { mutableStateOf<AwgConfig?>(null) }
 
     val saveProfile = rememberLauncherForActivityResult(
         ActivityResultContracts.CreateDocument("application/x-openvpn-profile"),
@@ -175,6 +177,40 @@ fun StatusScreen(api: ApiClient, tokenStore: TokenStore, onLogout: () -> Unit) {
                     text = if (busy) "Preparando perfil…" else "Descargar perfil VPN",
                     fontWeight = FontWeight.SemiBold,
                     fontSize = 16.sp,
+                )
+            }
+
+            Spacer(Modifier.height(12.dp))
+
+            OutlinedButton(
+                enabled = !busy,
+                onClick = {
+                    busy = true
+                    message = null
+                    scope.launch {
+                        try {
+                            val raw = withContext(Dispatchers.IO) { api.amneziawgConfig() }
+                            awg = AwgConfig.parse(raw)
+                            message = "Túnel listo para ${awg?.address} → ${awg?.endpointHost}:${awg?.endpointPort}"
+                        } catch (exc: Exception) {
+                            message = describe(exc)
+                        } finally {
+                            busy = false
+                        }
+                    }
+                },
+                shape = RoundedCornerShape(18.dp),
+                modifier = Modifier.fillMaxWidth().height(50.dp),
+            ) {
+                Text("Preparar túnel AmneziaWG", color = VpnMaxColors.Aurora, fontSize = 15.sp)
+            }
+
+            if (awg != null) {
+                Text(
+                    text = "IP fija ${awg!!.address} · ofuscación ${awg!!.obfuscation.size} parámetros",
+                    fontSize = 12.sp,
+                    color = VpnMaxColors.Muted,
+                    modifier = Modifier.padding(top = 6.dp),
                 )
             }
 
