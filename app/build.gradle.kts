@@ -50,6 +50,7 @@ kotlin {
 }
 
 dependencies {
+    implementation(project(":tunnel"))
     implementation(platform(libs.compose.bom))
     implementation(libs.androidx.core.ktx)
     implementation(libs.androidx.activity.compose)
