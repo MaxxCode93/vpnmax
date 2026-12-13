@@ -128,13 +128,21 @@ fun StatusScreen(api: ApiClient, tokenStore: TokenStore, onLogout: () -> Unit) {
                     color = VpnMaxColors.Muted,
                     modifier = Modifier.padding(top = 8.dp),
                 )
-                if (acc.trafficGb != null) {
+                if (acc.remainingGb != null) {
                     Text(
-                        text = "Tráfico: ${acc.trafficGb} GB",
-                        fontSize = 13.sp,
-                        color = VpnMaxColors.Muted,
-                        modifier = Modifier.padding(top = 4.dp),
+                        text = "Te quedan %.2f GB de %d GB".format(acc.remainingGb, acc.trafficGb ?: 0),
+                        fontSize = 14.sp,
+                        color = VpnMaxColors.Text,
+                        modifier = Modifier.padding(top = 6.dp),
                     )
+                    if (acc.usedGb != null && acc.usedGb > 0.0) {
+                        Text(
+                            text = "Usado: %.3f GB".format(acc.usedGb),
+                            fontSize = 13.sp,
+                            color = VpnMaxColors.Muted,
+                            modifier = Modifier.padding(top = 2.dp),
+                        )
+                    }
                 }
             }
 

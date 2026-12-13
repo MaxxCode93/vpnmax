@@ -1,6 +1,6 @@
 from datetime import datetime
 
-from sqlalchemy import Boolean, DateTime, ForeignKey, Integer, String, UniqueConstraint
+from sqlalchemy import BigInteger, Boolean, DateTime, ForeignKey, Integer, String, UniqueConstraint
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from .db import Base
@@ -27,7 +27,7 @@ class Plan(Base):
     days: Mapped[int] = mapped_column(Integer, default=30)
     traffic_gb: Mapped[int] = mapped_column(Integer, default=0)  # 0 = sin límite
     max_devices: Mapped[int] = mapped_column(Integer, default=1)
-    price_cents: Mapped[int] = mapped_column(Integer, default=0)
+    price_cup: Mapped[int] = mapped_column(Integer, default=0)  # pesos cubanos, entero
     is_active: Mapped[bool] = mapped_column(Boolean, default=True)
 
 
@@ -40,6 +40,17 @@ class Subscription(Base):
     starts_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
     expires_at: Mapped[datetime] = mapped_column(DateTime)
     is_active: Mapped[bool] = mapped_column(Boolean, default=True)
+    # Acumulados: al comprar otro plan se SUMAN GB y días al que ya está activo.
+    traffic_gb: Mapped[int] = mapped_column(Integer, default=0)
+    traffic_used_bytes: Mapped[int] = mapped_column(BigInteger, default=0)
+
+    @property
+    def quota_bytes(self) -> int:
+        return self.traffic_gb * 1024**3
+
+    @property
+    def remaining_bytes(self) -> int:
+        return max(0, self.quota_bytes - self.traffic_used_bytes)
 
 
 class Device(Base):

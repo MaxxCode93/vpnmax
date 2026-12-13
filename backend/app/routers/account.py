@@ -6,9 +6,10 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from ..db import get_db
-from ..models import Plan, Subscription, User
+from ..models import Plan, User
 from ..schemas import Me, PlanOut
 from ..security import decode_token
+from ..subscriptions import active_subscription, summary
 
 router = APIRouter(tags=["account"])
 bearer = HTTPBearer(auto_error=False)
@@ -33,19 +34,18 @@ def current_user(
 
 @router.get("/me", response_model=Me)
 def me(user: User = Depends(current_user), db: Session = Depends(get_db)):
-    sub = db.scalar(
-        select(Subscription)
-        .where(Subscription.user_id == user.id, Subscription.is_active.is_(True))
-        .order_by(Subscription.expires_at.desc())
-    )
+    sub = active_subscription(db, user)
     plan = db.get(Plan, sub.plan_id) if sub else None
+    data = summary(sub)
 
     return Me(
         id=user.id,
         email=user.email,
         plan=plan.name if plan else None,
-        expires_at=sub.expires_at.isoformat() if sub else None,
-        traffic_gb=plan.traffic_gb if plan else None,
+        expires_at=data["expires_at"],
+        traffic_gb=sub.traffic_gb if sub else None,
+        used_gb=data["used_gb"],
+        remaining_gb=data["remaining_gb"],
         max_devices=plan.max_devices if plan else None,
     )
 
@@ -60,7 +60,7 @@ def plans(db: Session = Depends(get_db)):
             days=p.days,
             traffic_gb=p.traffic_gb,
             max_devices=p.max_devices,
-            price_cents=p.price_cents,
+            price_cup=p.price_cup,
         )
         for p in rows
     ]

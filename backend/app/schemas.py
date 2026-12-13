@@ -17,6 +17,8 @@ class Me(BaseModel):
     plan: str | None = None
     expires_at: str | None = None
     traffic_gb: int | None = None
+    used_gb: float | None = None
+    remaining_gb: float | None = None
     max_devices: int | None = None
 
 
@@ -26,4 +28,11 @@ class PlanOut(BaseModel):
     days: int
     traffic_gb: int
     max_devices: int
-    price_cents: int
+    price_cup: int
+
+
+class UsageIn(BaseModel):
+    """Consumo de una sesión, tal como lo reporta OpenVPN al desconectar."""
+    email: EmailStr
+    rx_bytes: int = 0
+    tx_bytes: int = 0

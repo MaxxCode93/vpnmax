@@ -93,6 +93,8 @@ class ApiClient(private val tokenStore: TokenStore) {
             plan = textOrNull(parsed, "plan"),
             expiresAt = textOrNull(parsed, "expires_at"),
             trafficGb = if (parsed.isNull("traffic_gb")) null else parsed.optInt("traffic_gb"),
+            usedGb = if (parsed.isNull("used_gb")) null else parsed.optDouble("used_gb"),
+            remainingGb = if (parsed.isNull("remaining_gb")) null else parsed.optDouble("remaining_gb"),
         )
     }
 
@@ -116,6 +118,8 @@ data class Account(
     val plan: String?,
     val expiresAt: String?,
     val trafficGb: Int?,
+    val usedGb: Double?,
+    val remainingGb: Double?,
 )
 
 class ApiException(val status: Int, val body: String) : Exception("HTTP $status: $body")
