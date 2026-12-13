@@ -30,5 +30,5 @@ configure<SettingsExtension> {
     buildToolsVersion = "36.0.0"
     compileSdk = 37
     minSdk = 26
-    ndkVersion = "26.1.10909125"
+    ndkVersion = "27.0.12077973"
 }
