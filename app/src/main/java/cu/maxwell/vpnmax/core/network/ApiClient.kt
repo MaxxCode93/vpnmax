@@ -96,6 +96,7 @@ class ApiClient(private val tokenStore: TokenStore) {
             usedGb = if (parsed.isNull("used_gb")) null else parsed.optDouble("used_gb"),
             remainingGb = if (parsed.isNull("remaining_gb")) null else parsed.optDouble("remaining_gb"),
             unlimited = parsed.optBoolean("unlimited", false),
+            maxDevices = if (parsed.isNull("max_devices")) null else parsed.optInt("max_devices"),
         )
     }
 
@@ -129,6 +130,7 @@ data class Account(
     val usedGb: Double?,
     val remainingGb: Double?,
     val unlimited: Boolean = false,
+    val maxDevices: Int? = null,
 )
 
 class ApiException(val status: Int, val body: String) : Exception("HTTP $status: $body")

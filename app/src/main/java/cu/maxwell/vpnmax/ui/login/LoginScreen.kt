@@ -240,6 +240,7 @@ fun LoginScreen(api: ApiClient, tokenStore: TokenStore, onLoggedIn: () -> Unit) 
     }
 }
 
+@Composable
 private fun fieldColors() = OutlinedTextFieldDefaults.colors(
     focusedBorderColor = VpnMaxColors.Mint,
     unfocusedBorderColor = VpnMaxColors.Line,
