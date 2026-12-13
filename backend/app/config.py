@@ -20,6 +20,9 @@ class Settings(BaseSettings):
     awg_subnet: str = "10.66.66"
     awg_params: str = "Jc=4,Jmin=40,Jmax=70,S1=86,S2=574,H1=1234567,H2=2345678,H3=3456789,H4=4567890"
     internal_token: str = "cambiar-en-produccion"
+    admin_username: str = "admin"
+    admin_password_hash: str = ""
+    admin_password_file: str = "/opt/vpnmax/admin.hash"
 
 
 

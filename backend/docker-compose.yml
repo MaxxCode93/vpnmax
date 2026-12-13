@@ -10,3 +10,4 @@ services:
     network_mode: host
     volumes:
       - /opt/vpnmax/ovpn:/opt/vpnmax/ovpn:ro
+      - /opt/vpnmax/admin.hash:/opt/vpnmax/admin.hash:ro
