@@ -5,8 +5,8 @@ services:
     restart: unless-stopped
     env_file:
       - .env
-    ports:
-      # Solo local: nginx (api.rhasoft.tech) es quien habla con Internet.
-      - "127.0.0.1:8000:8000"
+    # Sin ports: comparte la red del host y uvicorn escucha solo en 127.0.0.1,
+    # para alcanzar MariaDB (que también escucha solo en 127.0.0.1).
+    network_mode: host
     volumes:
       - /opt/vpnmax/ovpn:/opt/vpnmax/ovpn:ro
