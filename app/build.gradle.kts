@@ -6,6 +6,7 @@ plugins {
 android {
     namespace = "cu.maxwell.vpnmax"
     compileSdk = 37
+    compileSdkMinor = 1
 
     defaultConfig {
         applicationId = "cu.maxwell.vpnmax"
