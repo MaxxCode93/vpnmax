@@ -70,6 +70,19 @@ class AwgEngine(context: Context) {
         }
     }
 
+    /**
+     * Bytes totales (recibidos, enviados) desde que subió el túnel, o `null`
+     * si no se pueden leer. La interfaz lo usa para calcular la velocidad en vivo.
+     */
+    fun traffic(): Pair<Long, Long>? {
+        return try {
+            val stats = backend.getStatistics(tunnel)
+            Pair(stats.totalRx(), stats.totalTx())
+        } catch (exc: Exception) {
+            null
+        }
+    }
+
     private class AwgTunnel(private val onChange: (Tunnel.State) -> Unit) : Tunnel {
         override fun getName(): String = NAME
 

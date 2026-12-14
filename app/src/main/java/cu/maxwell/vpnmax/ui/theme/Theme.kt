@@ -1,5 +1,6 @@
 package cu.maxwell.vpnmax.ui.theme
 
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Shapes
 import androidx.compose.material3.Typography
@@ -7,44 +8,52 @@ import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
 /**
- * Paleta "aurora nocturna": fondo casi negro con azul profundo, acentos menta
- * y violeta. Todo el color vive aquí para que la app sea coherente.
+ * Identidad "tinta y señal": fondo casi negro, superficies grafito y UN solo
+ * color de señal (lima eléctrica) que significa "protegido / todo bien".
+ * Coral = peligro o desconexión, ámbar = aviso o en curso, hielo = información.
+ * Todo el color vive aquí para que la app sea coherente.
  */
 object VpnMaxColors {
-    val Void = Color(0xFF04060D)
-    val Night = Color(0xFF070B16)
-    val Deep = Color(0xFF0C1526)
-    val Surface = Color(0xFF111D31)
-    val Line = Color(0xFF1E2C44)
+    val Ink = Color(0xFF07080A)
+    val Panel = Color(0xFF101215)
+    val PanelHi = Color(0xFF171A20)
+    val Line = Color(0xFF242933)
+    val LineSoft = Color(0xFF1A1E26)
+    val Slate = Color(0xFF2B3550)
 
-    val Mint = Color(0xFF4FE3C1)
-    val Cyan = Color(0xFF38BDF8)
-    val Violet = Color(0xFF9B7BFF)
-    val Rose = Color(0xFFFF7AB6)
-    val Amber = Color(0xFFFFC46B)
-    val Danger = Color(0xFFFF6B6B)
+    val Signal = Color(0xFFB6F23B)
+    val OnSignal = Color(0xFF0B1203)
+    val Coral = Color(0xFFFF6A55)
+    val Amber = Color(0xFFFFB547)
+    val Ice = Color(0xFF8FD3FF)
 
-    val Text = Color(0xFFF3F7FF)
-    val Muted = Color(0xFF93A4C2)
-    val Shadow = Color(0xFF000000)
+    val Text = Color(0xFFF4F6F8)
+    val Muted = Color(0xFF9097A6)
+    val Faint = Color(0xFF5D6575)
 }
 
+/** Fuente para cifras y datos técnicos (velocidades, tiempos, direcciones). */
+val VpnMaxMono: FontFamily = FontFamily.Monospace
+
 private val scheme = darkColorScheme(
-    primary = VpnMaxColors.Mint,
-    secondary = VpnMaxColors.Violet,
-    tertiary = VpnMaxColors.Cyan,
-    background = VpnMaxColors.Void,
-    surface = VpnMaxColors.Deep,
-    surfaceVariant = VpnMaxColors.Surface,
-    onPrimary = Color(0xFF03110E),
+    primary = VpnMaxColors.Signal,
+    onPrimary = VpnMaxColors.OnSignal,
+    secondary = VpnMaxColors.Ice,
+    tertiary = VpnMaxColors.Amber,
+    background = VpnMaxColors.Ink,
     onBackground = VpnMaxColors.Text,
+    surface = VpnMaxColors.Panel,
     onSurface = VpnMaxColors.Text,
-    error = VpnMaxColors.Danger,
+    surfaceVariant = VpnMaxColors.PanelHi,
+    onSurfaceVariant = VpnMaxColors.Muted,
+    outline = VpnMaxColors.Line,
+    error = VpnMaxColors.Coral,
 )
 
 private val vpnMaxTypography = Typography(
@@ -52,13 +61,13 @@ private val vpnMaxTypography = Typography(
         fontSize = 40.sp,
         lineHeight = 44.sp,
         fontWeight = FontWeight.Black,
-        letterSpacing = (-0.5).sp,
+        letterSpacing = (-1).sp,
     ),
     headlineMedium = TextStyle(
-        fontSize = 26.sp,
-        lineHeight = 30.sp,
+        fontSize = 28.sp,
+        lineHeight = 32.sp,
         fontWeight = FontWeight.Bold,
-        letterSpacing = (-0.2).sp,
+        letterSpacing = (-0.4).sp,
     ),
     titleMedium = TextStyle(
         fontSize = 17.sp,
@@ -73,17 +82,17 @@ private val vpnMaxTypography = Typography(
     labelSmall = TextStyle(
         fontSize = 11.sp,
         lineHeight = 14.sp,
-        fontWeight = FontWeight.Medium,
-        letterSpacing = 1.2.sp,
+        fontWeight = FontWeight.SemiBold,
+        letterSpacing = 1.4.sp,
     ),
 )
 
 private val vpnMaxShapes = Shapes(
-    extraSmall = androidx.compose.foundation.shape.RoundedCornerShape(10.dp),
-    small = androidx.compose.foundation.shape.RoundedCornerShape(14.dp),
-    medium = androidx.compose.foundation.shape.RoundedCornerShape(20.dp),
-    large = androidx.compose.foundation.shape.RoundedCornerShape(28.dp),
-    extraLarge = androidx.compose.foundation.shape.RoundedCornerShape(36.dp),
+    extraSmall = RoundedCornerShape(8.dp),
+    small = RoundedCornerShape(12.dp),
+    medium = RoundedCornerShape(18.dp),
+    large = RoundedCornerShape(24.dp),
+    extraLarge = RoundedCornerShape(30.dp),
 )
 
 @Composable

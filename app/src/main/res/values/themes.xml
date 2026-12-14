@@ -4,5 +4,7 @@
         <item name="android:statusBarColor">@android:color/transparent</item>
         <item name="android:navigationBarColor">@android:color/transparent</item>
         <item name="android:windowLightStatusBar">false</item>
+        <!-- Mismo tono que el fondo de la app: evita el parpadeo gris al abrir. -->
+        <item name="android:windowBackground">#FF07080A</item>
     </style>
 </resources>

@@ -1,30 +1,36 @@
 package cu.maxwell.vpnmax.ui.login
 
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.core.LinearEasing
-import androidx.compose.animation.core.RepeatMode
-import androidx.compose.animation.core.animateFloat
-import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.OutlinedTextFieldDefaults
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -34,20 +40,26 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusDirection
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import cu.maxwell.vpnmax.core.crypto.TokenStore
 import cu.maxwell.vpnmax.core.network.ApiClient
 import cu.maxwell.vpnmax.core.network.ApiException
-import cu.maxwell.vpnmax.ui.components.AuroraBackground
-import cu.maxwell.vpnmax.ui.components.GlassCard
-import cu.maxwell.vpnmax.ui.components.GradientButton
+import cu.maxwell.vpnmax.ui.components.InkBackground
+import cu.maxwell.vpnmax.ui.components.LogoMark
+import cu.maxwell.vpnmax.ui.components.SignalButton
 import cu.maxwell.vpnmax.ui.theme.VpnMaxColors
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -57,104 +69,117 @@ import kotlinx.coroutines.withContext
 fun LoginScreen(api: ApiClient, tokenStore: TokenStore, onLoggedIn: () -> Unit) {
     var email by remember { mutableStateOf("") }
     var password by remember { mutableStateOf("") }
+    var revealed by remember { mutableStateOf(false) }
     var busy by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
+    var lastError by remember { mutableStateOf("") }
     val scope = rememberCoroutineScope()
+    val focus = LocalFocusManager.current
 
-    val shimmer = rememberInfiniteTransition(label = "brand")
-    val sweep by shimmer.animateFloat(
-        initialValue = 0f,
-        targetValue = 1f,
-        animationSpec = infiniteRepeatable(tween(9000, easing = LinearEasing), RepeatMode.Reverse),
-        label = "sweep",
-    )
+    val canSubmit = !busy && email.isNotBlank() && password.length >= 8
+
+    fun submit() {
+        if (!canSubmit) return
+        focus.clearFocus()
+        error = null
+        busy = true
+        scope.launch {
+            try {
+                val session = withContext(Dispatchers.IO) { api.login(email, password) }
+                tokenStore.save(session.access, session.refresh)
+                onLoggedIn()
+            } catch (exc: Exception) {
+                val text = when ((exc as? ApiException)?.status) {
+                    401 -> "Correo o contraseña incorrectos."
+                    403 -> "Esa cuenta está suspendida."
+                    422 -> "Revisa el correo y usa 8 caracteres o más."
+                    429 -> "Demasiados intentos. Espera unos minutos."
+                    else -> "No se pudo conectar (${exc.javaClass.simpleName})."
+                }
+                lastError = text
+                error = text
+            } finally {
+                busy = false
+            }
+        }
+    }
 
     Box(modifier = Modifier.fillMaxSize()) {
-        AuroraBackground()
+        InkBackground(glow = VpnMaxColors.Signal)
 
-        Column(
+        BoxWithConstraints(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(horizontal = 24.dp)
-                .padding(top = 56.dp, bottom = 28.dp),
-            verticalArrangement = Arrangement.SpaceBetween,
+                .statusBarsPadding()
+                .navigationBarsPadding()
+                .imePadding(),
         ) {
-            // ---------------------------------------------------------- marca
-            Column {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Box(
-                        modifier = Modifier
-                            .size(10.dp)
-                            .background(VpnMaxColors.Mint, CircleShape),
-                    )
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .verticalScroll(rememberScrollState())
+                    .heightIn(min = maxHeight)
+                    .padding(horizontal = 24.dp)
+                    .padding(top = 40.dp, bottom = 24.dp),
+                verticalArrangement = Arrangement.SpaceBetween,
+            ) {
+                // ------------------------------------------------------- marca
+                Column {
+                    LogoMark(markSize = 56.dp)
+                    Spacer(Modifier.height(26.dp))
                     Text(
                         text = "VPN MAX",
                         color = VpnMaxColors.Text,
-                        fontSize = 38.sp,
+                        fontSize = 40.sp,
                         fontWeight = FontWeight.Black,
                         letterSpacing = (-1).sp,
-                        modifier = Modifier.padding(start = 10.dp),
+                    )
+                    Text(
+                        text = "Tu conexión, sin fronteras.",
+                        color = VpnMaxColors.Muted,
+                        fontSize = 15.sp,
+                        modifier = Modifier.padding(top = 6.dp),
                     )
                 }
-                Text(
-                    text = "tu conexión, sin fronteras",
-                    color = VpnMaxColors.Muted,
-                    fontSize = 13.sp,
-                    letterSpacing = 0.6.sp,
-                    modifier = Modifier.padding(top = 8.dp),
-                )
-                // Trazo de luz que respira bajo la marca.
-                Box(
-                    modifier = Modifier
-                        .padding(top = 22.dp)
-                        .fillMaxWidth(sweep * 0.9f + 0.1f)
-                        .height(2.dp)
-                        .background(
-                            Brush.horizontalGradient(
-                                listOf(
-                                    VpnMaxColors.Mint.copy(alpha = 0.0f),
-                                    VpnMaxColors.Mint.copy(alpha = 0.9f),
-                                    VpnMaxColors.Violet.copy(alpha = 0.7f),
-                                    VpnMaxColors.Cyan.copy(alpha = 0.0f),
-                                ),
-                            ),
-                        )
-                        .alpha(0.9f),
-                )
-            }
 
-            // -------------------------------------------------------- formulario
-            GlassCard(modifier = Modifier.fillMaxWidth()) {
-                Column {
+                // ---------------------------------------------------- formulario
+                Column(modifier = Modifier.padding(vertical = 28.dp)) {
                     Text(
-                        text = "ENTRAR",
-                        color = VpnMaxColors.Muted,
-                        fontSize = 11.sp,
-                        letterSpacing = 1.6.sp,
-                        fontWeight = FontWeight.Medium,
+                        text = "Entra a tu cuenta",
+                        color = VpnMaxColors.Text,
+                        fontSize = 22.sp,
+                        fontWeight = FontWeight.Bold,
+                        letterSpacing = (-0.3).sp,
                     )
-                    Spacer(Modifier.height(14.dp))
+                    Text(
+                        text = "Usa el correo y la contraseña que te dio el administrador.",
+                        color = VpnMaxColors.Muted,
+                        fontSize = 13.sp,
+                        modifier = Modifier.padding(top = 6.dp),
+                    )
+                    Spacer(Modifier.height(22.dp))
 
-                    OutlinedTextField(
+                    VmField(
+                        label = "Correo",
+                        placeholder = "tucorreo@ejemplo.com",
                         value = email,
                         onValueChange = { email = it.trim() },
-                        label = { Text("correo", fontSize = 13.sp) },
-                        singleLine = true,
-                        shape = RoundedCornerShape(16.dp),
-                        colors = fieldColors(),
-                        modifier = Modifier.fillMaxWidth(),
+                        keyboardType = KeyboardType.Email,
+                        imeAction = ImeAction.Next,
+                        onImeAction = { focus.moveFocus(FocusDirection.Down) },
                     )
-                    Spacer(Modifier.height(12.dp))
-
-                    OutlinedTextField(
+                    Spacer(Modifier.height(14.dp))
+                    VmField(
+                        label = "Contraseña",
+                        placeholder = "8 caracteres o más",
                         value = password,
                         onValueChange = { password = it },
-                        label = { Text("contraseña", fontSize = 13.sp) },
-                        singleLine = true,
-                        visualTransformation = PasswordVisualTransformation(),
-                        shape = RoundedCornerShape(16.dp),
-                        colors = fieldColors(),
-                        modifier = Modifier.fillMaxWidth(),
+                        keyboardType = KeyboardType.Password,
+                        imeAction = ImeAction.Done,
+                        onImeAction = { submit() },
+                        isPassword = true,
+                        revealed = revealed,
+                        onToggleReveal = { revealed = !revealed },
                     )
 
                     AnimatedVisibility(
@@ -164,76 +189,38 @@ fun LoginScreen(api: ApiClient, tokenStore: TokenStore, onLoggedIn: () -> Unit) 
                     ) {
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
-                            modifier = Modifier.padding(top = 14.dp),
+                            modifier = Modifier.padding(top = 16.dp),
                         ) {
                             Box(
                                 modifier = Modifier
-                                    .size(7.dp)
-                                    .background(VpnMaxColors.Danger, CircleShape),
+                                    .size(8.dp)
+                                    .background(VpnMaxColors.Coral, CircleShape),
                             )
                             Text(
-                                text = error ?: "",
-                                color = VpnMaxColors.Rose,
-                                fontSize = 12.sp,
-                                modifier = Modifier.padding(start = 8.dp),
+                                text = lastError,
+                                color = VpnMaxColors.Coral,
+                                fontSize = 13.sp,
+                                modifier = Modifier.padding(start = 10.dp),
                             )
                         }
                     }
 
-                    Spacer(Modifier.height(18.dp))
-                    GradientButton(
-                        text = if (busy) "entrando…" else "Entrar",
-                        trailing = if (busy) null else "→",
-                        enabled = !busy && email.isNotBlank() && password.length >= 8,
-                        onClick = {
-                            error = null
-                            busy = true
-                            scope.launch {
-                                try {
-                                    val session = withContext(Dispatchers.IO) { api.login(email, password) }
-                                    tokenStore.save(session.access, session.refresh)
-                                    onLoggedIn()
-                                } catch (exc: Exception) {
-                                    error = when ((exc as? ApiException)?.status) {
-                                        401 -> "correo o contraseña incorrectos"
-                                        403 -> "esa cuenta está suspendida"
-                                        422 -> "revisa el correo y usa 8+ caracteres"
-                                        429 -> "demasiados intentos, espera unos minutos"
-                                        else -> "no se pudo conectar (${exc.javaClass.simpleName})"
-                                    }
-                                } finally {
-                                    busy = false
-                                }
-                            }
-                        },
+                    Spacer(Modifier.height(24.dp))
+                    SignalButton(
+                        text = "Entrar",
+                        loading = busy,
+                        enabled = canSubmit || busy,
+                        onClick = { submit() },
                     )
                 }
-            }
 
-            // ------------------------------------------------------------ pie
-            Column {
+                // ------------------------------------------------------------ pie
                 Text(
-                    text = "cifrado de extremo a extremo · sin registros de navegación",
-                    color = VpnMaxColors.Muted.copy(alpha = 0.80f),
-                    fontSize = 11.sp,
-                    letterSpacing = 0.4.sp,
-                )
-                Box(
-                    modifier = Modifier
-                        .padding(top = 10.dp)
-                        .fillMaxWidth(0.55f)
-                        .height(1.dp)
-                        .background(
-                            Brush.linearGradient(
-                                listOf(VpnMaxColors.Line, Color.Transparent),
-                            ),
-                        ),
-                )
-                Text(
-                    text = "AmneziaWG · 10.66.66.0/24",
-                    color = VpnMaxColors.Muted.copy(alpha = 0.55f),
-                    fontSize = 10.sp,
-                    modifier = Modifier.padding(top = 8.dp),
+                    text = "El alta y los pagos los gestiona el administrador. " +
+                        "Tu tráfico viaja por un túnel AmneziaWG cifrado.",
+                    color = VpnMaxColors.Faint,
+                    fontSize = 12.sp,
+                    lineHeight = 17.sp,
                 )
             }
         }
@@ -241,14 +228,84 @@ fun LoginScreen(api: ApiClient, tokenStore: TokenStore, onLoggedIn: () -> Unit) 
 }
 
 @Composable
-private fun fieldColors() = OutlinedTextFieldDefaults.colors(
-    focusedBorderColor = VpnMaxColors.Mint,
-    unfocusedBorderColor = VpnMaxColors.Line,
-    focusedLabelColor = VpnMaxColors.Mint,
-    unfocusedLabelColor = VpnMaxColors.Muted,
-    focusedTextColor = VpnMaxColors.Text,
-    unfocusedTextColor = VpnMaxColors.Text,
-    cursorColor = VpnMaxColors.Mint,
-    focusedContainerColor = VpnMaxColors.Night.copy(alpha = 0.35f),
-    unfocusedContainerColor = VpnMaxColors.Night.copy(alpha = 0.2f),
-)
+private fun VmField(
+    label: String,
+    placeholder: String,
+    value: String,
+    onValueChange: (String) -> Unit,
+    keyboardType: KeyboardType,
+    imeAction: ImeAction,
+    onImeAction: () -> Unit,
+    modifier: Modifier = Modifier,
+    isPassword: Boolean = false,
+    revealed: Boolean = false,
+    onToggleReveal: (() -> Unit)? = null,
+) {
+    var focused by remember { mutableStateOf(false) }
+    val border by animateColorAsState(
+        targetValue = if (focused) VpnMaxColors.Signal else VpnMaxColors.Line,
+        animationSpec = tween(160),
+        label = "field-border",
+    )
+    val shape = RoundedCornerShape(16.dp)
+
+    Column(modifier) {
+        Text(
+            text = label.uppercase(),
+            color = if (focused) VpnMaxColors.Signal else VpnMaxColors.Muted,
+            fontSize = 11.sp,
+            fontWeight = FontWeight.SemiBold,
+            letterSpacing = 1.4.sp,
+        )
+        Spacer(Modifier.height(8.dp))
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(54.dp)
+                .clip(shape)
+                .background(VpnMaxColors.Ink.copy(alpha = 0.6f))
+                .border(1.dp, border, shape)
+                .padding(horizontal = 16.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Box(modifier = Modifier.weight(1f)) {
+                if (value.isEmpty()) {
+                    Text(text = placeholder, color = VpnMaxColors.Faint, fontSize = 16.sp)
+                }
+                BasicTextField(
+                    value = value,
+                    onValueChange = onValueChange,
+                    singleLine = true,
+                    textStyle = TextStyle(color = VpnMaxColors.Text, fontSize = 16.sp),
+                    cursorBrush = SolidColor(VpnMaxColors.Signal),
+                    visualTransformation = if (isPassword && !revealed) {
+                        PasswordVisualTransformation()
+                    } else {
+                        VisualTransformation.None
+                    },
+                    keyboardOptions = KeyboardOptions(keyboardType = keyboardType, imeAction = imeAction),
+                    keyboardActions = KeyboardActions(
+                        onNext = { onImeAction() },
+                        onDone = { onImeAction() },
+                    ),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .onFocusChanged { focused = it.isFocused },
+                )
+            }
+            if (onToggleReveal != null) {
+                Text(
+                    text = if (revealed) "OCULTAR" else "VER",
+                    color = VpnMaxColors.Muted,
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.Bold,
+                    letterSpacing = 1.2.sp,
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(10.dp))
+                        .clickable(role = Role.Button) { onToggleReveal() }
+                        .padding(horizontal = 8.dp, vertical = 8.dp),
+                )
+            }
+        }
+    }
+}

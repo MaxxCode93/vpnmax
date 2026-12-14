@@ -1,7 +1,8 @@
 package cu.maxwell.vpnmax.ui.components
 
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.LinearEasing
-import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
@@ -11,258 +12,413 @@ import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.scale
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import cu.maxwell.vpnmax.ui.theme.VpnMaxColors
+import kotlin.math.cos
+import kotlin.math.sin
+
+/** Estado visible del enlace: lo que el botón principal comunica. */
+enum class LinkState { Off, Connecting, On }
 
 /**
- * Orbe de estado del túnel.
+ * Botón de encendido: es el centro de la app y a la vez el interruptor.
  *
- * Conectado: anillos que se expanden y núcleo encendido.
- * Desconectado: aro punteado giratorio y núcleo apagado.
+ * Apagado: marcas de dial grises y símbolo de power apagado.
+ * Conectando: un barrido ámbar recorre el dial.
+ * Conectado: dial lima encendido y ondas que se expanden desde el núcleo.
+ *
+ * Solo se lee la animación que hace falta en cada estado, así que apagado
+ * no consume frames.
  */
 @Composable
-fun StateOrb(connected: Boolean, modifier: Modifier = Modifier) {
-    val spin = rememberInfiniteTransition(label = "orb")
-    val rotation by spin.animateFloat(
+fun PowerButton(
+    state: LinkState,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+) {
+    val accent by animateColorAsState(
+        targetValue = when (state) {
+            LinkState.On -> VpnMaxColors.Signal
+            LinkState.Connecting -> VpnMaxColors.Amber
+            LinkState.Off -> VpnMaxColors.Muted
+        },
+        animationSpec = tween(500),
+        label = "power-accent",
+    )
+    val glow by animateFloatAsState(
+        targetValue = if (state == LinkState.On) 1f else 0f,
+        animationSpec = tween(700),
+        label = "power-glow",
+    )
+    val lit by animateFloatAsState(
+        targetValue = if (state == LinkState.Off) 0f else 1f,
+        animationSpec = tween(500),
+        label = "power-lit",
+    )
+
+    val transition = rememberInfiniteTransition(label = "power")
+    val spin by transition.animateFloat(
         initialValue = 0f,
         targetValue = 360f,
-        animationSpec = infiniteRepeatable(tween(12000, easing = LinearEasing), RepeatMode.Restart),
-        label = "orb-rotation",
+        animationSpec = infiniteRepeatable(tween(1800, easing = LinearEasing)),
+        label = "power-spin",
     )
-    val pulse by spin.animateFloat(
-        initialValue = 0.86f,
-        targetValue = 1.0f,
-        animationSpec = infiniteRepeatable(tween(2600, easing = LinearEasing), RepeatMode.Reverse),
-        label = "orb-pulse",
+    val wave by transition.animateFloat(
+        initialValue = 0f,
+        targetValue = 1f,
+        animationSpec = infiniteRepeatable(tween(3200, easing = LinearEasing)),
+        label = "power-wave",
     )
 
-    Canvas(modifier.size(148.dp)) {
-        val center = Offset(size.width / 2f, size.height / 2f)
-        val base = size.minDimension / 2f - 6.dp.toPx()
-        val accent = if (connected) VpnMaxColors.Mint else VpnMaxColors.Muted
+    val interaction = remember { MutableInteractionSource() }
+    val pressed by interaction.collectIsPressedAsState()
+    val pressScale by animateFloatAsState(
+        targetValue = if (pressed) 0.965f else 1f,
+        animationSpec = spring(
+            dampingRatio = Spring.DampingRatioMediumBouncy,
+            stiffness = Spring.StiffnessMedium,
+        ),
+        label = "power-press",
+    )
 
-        // Aro exterior discontinuo, girando siempre.
-        val segments = 48
-        repeat(segments) { index ->
-            val angle = (index.toFloat() / segments) * 360f + rotation
-            val radians = Math.toRadians(angle.toDouble())
-            val r = base
-            val x = center.x + (r * Math.cos(radians)).toFloat()
-            val y = center.y + (r * Math.sin(radians)).toFloat()
-            val alpha = if (connected) 0.75f else 0.35f
-            drawCircle(
-                color = accent.copy(alpha = alpha),
-                radius = if (connected) 2.4f.dp.toPx() else 1.6f.dp.toPx(),
-                center = Offset(x, y),
-            )
-        }
+    val description = when (state) {
+        LinkState.On -> "Conectado. Toca para desconectar"
+        LinkState.Connecting -> "Procesando"
+        LinkState.Off -> "Desconectado. Toca para conectar"
+    }
 
-        if (connected) {
-            repeat(3) { ring ->
-                val r = base * (0.55f + 0.18f * ring) * pulse
+    Canvas(
+        modifier
+            .size(236.dp)
+            .scale(pressScale)
+            .clip(CircleShape)
+            .semantics { contentDescription = description }
+            .clickable(
+                interactionSource = interaction,
+                indication = null,
+                enabled = enabled,
+                role = Role.Button,
+                onClick = onClick,
+            ),
+    ) {
+        val c = Offset(size.width / 2f, size.height / 2f)
+        val half = size.minDimension / 2f
+        val discR = half * 0.66f
+        val tickOuter = half * 0.97f
+        val tickInner = half * 0.88f
+        val tickMajorInner = half * 0.83f
+        val tickCount = 72
+
+        // Ondas: nacen en el núcleo y mueren al llegar al dial.
+        if (state == LinkState.On) {
+            for (k in 0..1) {
+                val p = (wave + k * 0.5f) % 1f
+                val r = discR + (half * 0.84f - discR) * p
                 drawCircle(
-                    brush = Brush.radialGradient(
-                        colors = listOf(Color.Transparent, accent.copy(alpha = 0.10f)),
-                        center = center,
-                        radius = r,
-                    ),
+                    color = accent.copy(alpha = (1f - p) * 0.30f),
                     radius = r,
-                    center = center,
+                    center = c,
+                    style = Stroke(width = 1.5.dp.toPx()),
                 )
             }
         }
 
-        // Núcleo de cristal.
-        drawCircle(
-            brush = Brush.radialGradient(
-                colors = if (connected) {
-                    listOf(VpnMaxColors.Mint, VpnMaxColors.Cyan.copy(alpha = 0.85f), VpnMaxColors.Deep)
-                } else {
-                    listOf(
-                        VpnMaxColors.Surface,
-                        VpnMaxColors.Deep.copy(alpha = 0.95f),
-                        VpnMaxColors.Void,
-                    )
-                },
-                center = Offset(center.x - base * 0.25f, center.y - base * 0.35f),
-                radius = base * 0.85f,
-            ),
-            radius = base * 0.62f,
-            center = center,
-        )
-        drawCircle(
-            color = accent.copy(alpha = if (connected) 0.9f else 0.5f),
-            radius = base * 0.62f,
-            center = center,
-            style = Stroke(width = 1.2f.dp.toPx()),
-        )
-    }
-}
-
-/**
- * Aro de cuota: arco con degradado menta→cian→violeta.
- * `progress` 0..1 = parte consumida.
- */
-@Composable
-fun QuotaRing(progress: Float, modifier: Modifier = Modifier, unlimited: Boolean = false) {
-    val target = progress.coerceIn(0f, 1f)
-    val animated by animateFloatAsState(
-        targetValue = target,
-        animationSpec = spring(dampingRatio = Spring.DampingRatioLowBouncy),
-        label = "quota",
-    )
-
-    Canvas(modifier.size(132.dp)) {
-        val stroke = 9.dp.toPx()
-        val inset = stroke / 2f + 2.dp.toPx()
-        val arcSize = androidx.compose.ui.geometry.Size(
-            size.width - inset * 2,
-            size.height - inset * 2,
-        )
-        val topLeft = Offset(inset, inset)
-
-        drawArc(
-            color = VpnMaxColors.Line,
-            startAngle = 0f,
-            sweepAngle = 360f,
-            useCenter = false,
-            topLeft = topLeft,
-            size = arcSize,
-            style = Stroke(width = stroke, cap = StrokeCap.Round),
-            alpha = 0.55f,
-        )
-
-        val brush = if (unlimited) {
-            Brush.sweepGradient(
-                listOf(
-                    VpnMaxColors.Mint,
-                    VpnMaxColors.Cyan,
-                    VpnMaxColors.Violet,
-                    VpnMaxColors.Mint,
+        // Halo.
+        if (glow > 0.01f) {
+            drawCircle(
+                brush = Brush.radialGradient(
+                    colors = listOf(accent.copy(alpha = 0.28f * glow), Color.Transparent),
+                    center = c,
+                    radius = half,
                 ),
-            )
-        } else {
-            Brush.sweepGradient(
-                listOf(
-                    VpnMaxColors.Mint,
-                    VpnMaxColors.Cyan,
-                    VpnMaxColors.Violet,
-                    VpnMaxColors.Rose,
-                    VpnMaxColors.Mint,
-                ),
+                radius = half,
+                center = c,
             )
         }
 
-        val sweep = if (unlimited) 360f else 360f * animated
+        // Dial de marcas.
+        for (i in 0 until tickCount) {
+            val deg = i * (360f / tickCount)
+            val rad = Math.toRadians(deg.toDouble())
+            val dx = cos(rad).toFloat()
+            val dy = sin(rad).toFloat()
+
+            val strength = when (state) {
+                LinkState.On -> 1f
+                LinkState.Connecting -> {
+                    // Cabeza del barrido en `spin`, cola que se apaga detrás.
+                    val d = (((spin - deg) % 360f) + 360f) % 360f
+                    if (d < 150f) 1f - d / 150f else 0f
+                }
+                LinkState.Off -> 0f
+            }
+            val major = i % 6 == 0
+            val inner = if (major) tickMajorInner else tickInner
+            drawLine(
+                color = lerp(VpnMaxColors.Line, accent, strength),
+                start = Offset(c.x + dx * inner, c.y + dy * inner),
+                end = Offset(c.x + dx * tickOuter, c.y + dy * tickOuter),
+                strokeWidth = (if (major) 2.4f else 1.6f).dp.toPx(),
+                cap = StrokeCap.Round,
+            )
+        }
+
+        // Núcleo.
+        drawCircle(
+            brush = Brush.radialGradient(
+                colors = listOf(VpnMaxColors.PanelHi, VpnMaxColors.Panel),
+                center = Offset(c.x, c.y - discR * 0.3f),
+                radius = discR * 1.4f,
+            ),
+            radius = discR,
+            center = c,
+        )
+        if (glow > 0.01f) {
+            drawCircle(
+                brush = Brush.radialGradient(
+                    colors = listOf(accent.copy(alpha = 0.20f * glow), Color.Transparent),
+                    center = c,
+                    radius = discR,
+                ),
+                radius = discR,
+                center = c,
+            )
+        }
+        drawCircle(
+            color = lerp(VpnMaxColors.Line, accent.copy(alpha = 0.9f), lit),
+            radius = discR,
+            center = c,
+            style = Stroke(width = 2.dp.toPx()),
+        )
+
+        // Símbolo de power.
+        val g = discR * 0.38f
+        val strokeW = 5.dp.toPx()
         drawArc(
-            brush = brush,
-            startAngle = -90f,
-            sweepAngle = sweep,
+            color = accent,
+            startAngle = -50f,
+            sweepAngle = 280f,
             useCenter = false,
-            topLeft = topLeft,
-            size = arcSize,
-            style = Stroke(width = stroke, cap = StrokeCap.Round),
+            topLeft = Offset(c.x - g, c.y - g),
+            size = Size(g * 2f, g * 2f),
+            style = Stroke(width = strokeW, cap = StrokeCap.Round),
+        )
+        drawLine(
+            color = accent,
+            start = Offset(c.x, c.y - g * 1.2f),
+            end = Offset(c.x, c.y - g * 0.1f),
+            strokeWidth = strokeW,
+            cap = StrokeCap.Round,
         )
     }
 }
 
 /**
- * Botón principal con degradado, brillo y pulsación elástica.
- * No usa Material Button para poder controlar el degradado al 100 %.
+ * Barra de cuota segmentada. `remaining` es la parte que QUEDA (0..1):
+ * los segmentos encendidos son los GB disponibles, como un indicador de carga.
  */
 @Composable
-fun GradientButton(
+fun QuotaGauge(
+    remaining: Float,
+    color: Color,
+    modifier: Modifier = Modifier,
+    segments: Int = 28,
+) {
+    val animated by animateFloatAsState(
+        targetValue = remaining.coerceIn(0f, 1f),
+        animationSpec = tween(900, easing = FastOutSlowInEasing),
+        label = "quota",
+    )
+    val tint by animateColorAsState(targetValue = color, animationSpec = tween(400), label = "quota-tint")
+
+    Canvas(
+        modifier
+            .fillMaxWidth()
+            .height(14.dp),
+    ) {
+        val gap = 3.dp.toPx()
+        val segW = (size.width - gap * (segments - 1)) / segments
+        val litSegments = animated * segments
+        val radius = CornerRadius(3.dp.toPx())
+
+        for (i in 0 until segments) {
+            val x = i * (segW + gap)
+            drawRoundRect(
+                color = VpnMaxColors.Line.copy(alpha = 0.55f),
+                topLeft = Offset(x, 0f),
+                size = Size(segW, size.height),
+                cornerRadius = radius,
+            )
+            val fill = (litSegments - i).coerceIn(0f, 1f)
+            if (fill > 0f) {
+                drawRoundRect(
+                    color = tint.copy(alpha = 0.35f + 0.65f * fill),
+                    topLeft = Offset(x, 0f),
+                    size = Size(segW, size.height),
+                    cornerRadius = radius,
+                )
+            }
+        }
+    }
+}
+
+enum class ButtonTone { Signal, Coral, Ghost }
+
+/** Botón de acción: sólido (señal), de peligro (coral) o fantasma (borde). */
+@Composable
+fun SignalButton(
     text: String,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
-    colors: List<Color> = listOf(VpnMaxColors.Mint, VpnMaxColors.Cyan),
-    contentColor: Color = Color(0xFF03110E),
-    height: Int = 56,
-    trailing: String? = null,
+    loading: Boolean = false,
+    tone: ButtonTone = ButtonTone.Signal,
 ) {
     val interaction = remember { MutableInteractionSource() }
     val pressed by interaction.collectIsPressedAsState()
     val scale by animateFloatAsState(
-        targetValue = if (pressed) 0.975f else 1f,
-        animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessMedium),
-        label = "press",
+        targetValue = if (pressed) 0.98f else 1f,
+        animationSpec = spring(
+            dampingRatio = Spring.DampingRatioMediumBouncy,
+            stiffness = Spring.StiffnessMedium,
+        ),
+        label = "button-press",
     )
 
-    val shape = RoundedCornerShape(20.dp)
+    val background: Color
+    val foreground: Color
+    val border: Color
+    when (tone) {
+        ButtonTone.Signal -> {
+            background = VpnMaxColors.Signal
+            foreground = VpnMaxColors.OnSignal
+            border = Color.Transparent
+        }
+        ButtonTone.Coral -> {
+            background = VpnMaxColors.Coral.copy(alpha = 0.14f)
+            foreground = VpnMaxColors.Coral
+            border = VpnMaxColors.Coral.copy(alpha = 0.5f)
+        }
+        ButtonTone.Ghost -> {
+            background = Color.Transparent
+            foreground = VpnMaxColors.Text
+            border = VpnMaxColors.Line
+        }
+    }
+
+    val shape = RoundedCornerShape(18.dp)
     Box(
         modifier = modifier
             .fillMaxWidth()
-            .height(height.dp)
+            .height(56.dp)
             .scale(scale)
+            .alpha(if (enabled) 1f else 0.4f)
             .clip(shape)
-            .background(
-                brush = Brush.linearGradient(
-                    colors = colors.map { it.copy(alpha = if (enabled) 1f else 0.35f) },
-                ),
-            )
+            .background(background)
+            .border(1.dp, border, shape)
             .clickable(
-                enabled = enabled,
                 interactionSource = interaction,
                 indication = null,
+                enabled = enabled && !loading,
+                role = Role.Button,
                 onClick = onClick,
             ),
+        contentAlignment = Alignment.Center,
     ) {
-        // Brillo superior tipo cristal.
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .background(
-                    Brush.verticalGradient(
-                        listOf(Color.White.copy(alpha = 0.16f), Color.Transparent),
-                    ),
-                ),
-        )
-        Row(
-            modifier = Modifier.fillMaxSize(),
-            horizontalArrangement = Arrangement.Center,
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
+        if (loading) {
+            CircularProgressIndicator(
+                modifier = Modifier.size(20.dp),
+                color = foreground,
+                strokeWidth = 2.dp,
+            )
+        } else {
             Text(
                 text = text,
-                color = contentColor,
+                color = foreground,
                 fontSize = 16.sp,
                 fontWeight = FontWeight.Bold,
+                letterSpacing = 0.2.sp,
             )
-            if (trailing != null) {
-                Text(
-                    text = "  $trailing",
-                    color = contentColor.copy(alpha = 0.7f),
-                    fontSize = 14.sp,
-                    fontWeight = FontWeight.Medium,
-                )
-            }
         }
     }
+}
+
+/** Monograma "M" de la marca: cuadrado de señal con la M en negativo. */
+@Composable
+fun LogoMark(modifier: Modifier = Modifier, markSize: Dp = 30.dp) {
+    Canvas(modifier.size(markSize)) {
+        val s = size.minDimension
+        drawRoundRect(
+            color = VpnMaxColors.Signal,
+            cornerRadius = CornerRadius(s * 0.30f),
+        )
+        val path = Path().apply {
+            moveTo(s * 0.27f, s * 0.70f)
+            lineTo(s * 0.27f, s * 0.32f)
+            lineTo(s * 0.50f, s * 0.56f)
+            lineTo(s * 0.73f, s * 0.32f)
+            lineTo(s * 0.73f, s * 0.70f)
+        }
+        drawPath(
+            path = path,
+            color = VpnMaxColors.OnSignal,
+            style = Stroke(width = s * 0.11f, cap = StrokeCap.Round, join = StrokeJoin.Round),
+        )
+    }
+}
+
+/** Etiqueta pequeña con color de estado (plan, vencimiento…). */
+@Composable
+fun Chip(text: String, color: Color, modifier: Modifier = Modifier) {
+    val shape = RoundedCornerShape(50)
+    Text(
+        text = text,
+        color = color,
+        fontSize = 10.sp,
+        fontWeight = FontWeight.Bold,
+        letterSpacing = 1.1.sp,
+        modifier = modifier
+            .clip(shape)
+            .background(color.copy(alpha = 0.12f))
+            .border(1.dp, color.copy(alpha = 0.32f), shape)
+            .padding(horizontal = 10.dp, vertical = 5.dp),
+    )
 }
