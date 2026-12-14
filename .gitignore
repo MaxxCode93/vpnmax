@@ -10,6 +10,7 @@ build/
 *.ap_
 *.dex
 *.hprof
+/app/release/
 
 # IDE
 /.idea/
