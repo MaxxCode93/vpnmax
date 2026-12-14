@@ -3,7 +3,8 @@
 import org.gradle.api.tasks.testing.logging.TestLogEvent
 
 val pkg: String = providers.gradleProperty("amneziawgPackageName").get()
-val cmakeAndroidPackageName: String = providers.environmentVariable("ANDROID_PACKAGE_NAME").getOrElse(pkg)
+val configuredPackageName: String = providers.environmentVariable("ANDROID_PACKAGE_NAME").getOrElse(pkg)
+val cmakeAndroidPackageName: String = configuredPackageName.removeSuffix(".debug")
 
 plugins {
     alias(libs.plugins.android.library)
