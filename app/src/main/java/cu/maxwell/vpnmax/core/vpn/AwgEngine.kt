@@ -6,6 +6,9 @@ import org.amnezia.awg.backend.Backend
 import org.amnezia.awg.backend.GoBackend
 import org.amnezia.awg.backend.Tunnel
 import org.amnezia.awg.config.Config
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import java.io.ByteArrayInputStream
 
 /**
@@ -16,13 +19,27 @@ import java.io.ByteArrayInputStream
  * API (clave privada, IP fija, parámetros de ofuscación y peer del servidor).
  * La app deja de necesitar OpenVPN Connect.
  */
-class AwgEngine(context: Context) {
+class AwgEngine private constructor(context: Context) {
 
     private val appContext = context.applicationContext
     private val backend: Backend = GoBackend(appContext)
     private val tunnel = AwgTunnel { state ->
         currentState = state
+        _isUp.value = state == Tunnel.State.UP
         Log.i(TAG, "estado del túnel: $state")
+    }
+
+    private val _isUp = MutableStateFlow(false)
+
+    /**
+     * `true` mientras el túnel está arriba. Cambia también cuando se detiene desde fuera de
+     * la pantalla (botón "Detener" de la notificación), por eso la interfaz lo observa.
+     */
+    val isUp: StateFlow<Boolean> = _isUp.asStateFlow()
+
+    init {
+        // Notificación persistente con el botón de detener mientras haya túnel.
+        GoBackend.setNotificationProvider(VpnNotification)
     }
 
     /** Último estado conocido del túnel (lo actualiza el backend). */
@@ -40,6 +57,7 @@ class AwgEngine(context: Context) {
         val config = Config.parse(ByteArrayInputStream(rawConfig.toByteArray()))
         backend.setState(tunnel, Tunnel.State.UP, config)
         currentState = backend.getState(tunnel)
+        _isUp.value = currentState == Tunnel.State.UP
     }
 
     /** Baja el túnel (no toca la configuración guardada en el servidor). */
@@ -47,12 +65,14 @@ class AwgEngine(context: Context) {
     fun disconnect() {
         backend.setState(tunnel, Tunnel.State.DOWN, null)
         currentState = backend.getState(tunnel)
+        _isUp.value = currentState == Tunnel.State.UP
     }
 
     /** Refresca el estado real sin cambiar nada, para pintar la pantalla. */
     fun refreshState(): Tunnel.State {
         return try {
             currentState = backend.getState(tunnel)
+            _isUp.value = currentState == Tunnel.State.UP
             currentState
         } catch (exc: Exception) {
             Log.w(TAG, "no se pudo leer el estado: ${exc.message}")
@@ -91,8 +111,20 @@ class AwgEngine(context: Context) {
         }
     }
 
-    private companion object {
-        const val TAG = "AwgEngine"
-        const val NAME = "vpnmax"
+    companion object {
+        private const val TAG = "AwgEngine"
+        private const val NAME = "vpnmax"
+
+        @Volatile
+        private var instance: AwgEngine? = null
+
+        /**
+         * Un solo motor por proceso: el túnel y la notificación sobreviven a la actividad,
+         * así que la pantalla debe reencontrar el mismo estado al volver a abrirse.
+         */
+        fun get(context: Context): AwgEngine =
+            instance ?: synchronized(this) {
+                instance ?: AwgEngine(context).also { instance = it }
+            }
     }
 }

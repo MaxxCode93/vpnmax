@@ -2,6 +2,9 @@ package cu.maxwell.vpnmax.ui.status
 
 import android.app.Activity
 import android.net.VpnService
+import android.Manifest
+import android.content.pm.PackageManager
+import android.os.Build
 import android.os.SystemClock
 import android.util.Log
 import androidx.activity.compose.BackHandler
@@ -38,6 +41,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
@@ -58,6 +62,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.core.content.ContextCompat
 import cu.maxwell.vpnmax.core.crypto.TokenStore
 import cu.maxwell.vpnmax.core.network.ApiClient
 import cu.maxwell.vpnmax.core.network.Purchase
@@ -86,7 +91,8 @@ private const val TAG = "VpnMax"
 fun StatusScreen(api: ApiClient, tokenStore: TokenStore, onLogout: () -> Unit) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    val engine = remember { AwgEngine(context) }
+    val engine = remember { AwgEngine.get(context) }
+    val engineUp by engine.isUp.collectAsState()
     val started = rememberIsStarted()
     val ping by rememberPing()
 
@@ -254,6 +260,12 @@ fun StatusScreen(api: ApiClient, tokenStore: TokenStore, onLogout: () -> Unit) {
         }
     }
 
+    // Android 13+: sin este permiso la notificación persistente (con el botón "Detener")
+    // no se ve, aunque la VPN funcione. Se pide una vez al abrir; si se rechaza, no se insiste.
+    val notificationPermission = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestPermission(),
+    ) { /* sin acción: la VPN funciona igual */ }
+
     fun connectFlow() {
         val intent = VpnService.prepare(context)
         if (intent != null) {
@@ -299,6 +311,24 @@ fun StatusScreen(api: ApiClient, tokenStore: TokenStore, onLogout: () -> Unit) {
     }
 
     // ------------------------------------------------------------- efectos
+
+    LaunchedEffect(Unit) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+            ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) !=
+            PackageManager.PERMISSION_GRANTED
+        ) {
+            notificationPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
+        }
+    }
+
+    // El túnel también puede caer desde fuera de la pantalla (botón "Detener" de la
+    // notificación): la interfaz sigue al motor y vuelve a leer la cuota como al desconectar.
+    LaunchedEffect(engineUp) {
+        if (engineUp == tunnelUp) return@LaunchedEffect
+        val stoppedOutside = !engineUp && !busy
+        tunnelUp = engineUp
+        if (stoppedOutside) settleTick++
+    }
 
     // Cuenta: al abrir y cada vez que la app vuelve a primer plano.
     LaunchedEffect(started) {
@@ -610,8 +640,7 @@ fun StatusScreen(api: ApiClient, tokenStore: TokenStore, onLogout: () -> Unit) {
             AccountSheet(
                 email = readyNow?.email,
                 ui = accountUi,
-                ping = ping,
-                tunnelPort = tunnelPort,
+                nowMillis = serverNow,
                 confirmLogout = confirmLogout,
                 onBuy = {
                     showAccount = false

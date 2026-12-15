@@ -5,8 +5,11 @@
 
 package org.amnezia.awg.backend;
 
+import android.app.Notification;
+import android.app.PendingIntent;
 import android.content.Context;
 import android.content.Intent;
+import android.content.pm.ServiceInfo;
 import android.os.Build;
 import android.os.ParcelFileDescriptor;
 import android.system.OsConstants;
@@ -45,7 +48,10 @@ import static org.amnezia.awg.GoBackend.*;
 public final class GoBackend implements Backend {
     private static final int DNS_RESOLUTION_RETRIES = 10;
     private static final String TAG = "AmneziaWG/GoBackend";
+    /** Action that asks the {@link VpnService} to bring the tunnel down (notification button). */
+    public static final String ACTION_STOP = "org.amnezia.awg.action.STOP";
     @Nullable private static AlwaysOnCallback alwaysOnCallback;
+    @Nullable private static NotificationProvider notificationProvider;
     private static GhettoCompletableFuture<VpnService> vpnService = new GhettoCompletableFuture<>();
     private final Context context;
     @Nullable private Config currentConfig;
@@ -72,6 +78,29 @@ public final class GoBackend implements Backend {
      */
     public static void setAlwaysOnCallback(final AlwaysOnCallback cb) {
         alwaysOnCallback = cb;
+    }
+
+    /**
+     * Provide the persistent notification shown while the tunnel is up. When set, the
+     * {@link VpnService} runs in the foreground with it, so Android cannot dismiss it and
+     * the user can stop the VPN from the notification shade.
+     *
+     * @param provider Builder of the notification, or null to disable it
+     */
+    public static void setNotificationProvider(@Nullable final NotificationProvider provider) {
+        notificationProvider = provider;
+    }
+
+    /** Builds the foreground notification of the running tunnel. */
+    public interface NotificationProvider {
+        /** Notification id (must not be 0). */
+        int getNotificationId();
+
+        /**
+         * @param context    Service context
+         * @param stopAction Intent that brings the tunnel down; attach it to a notification action
+         */
+        Notification buildNotification(Context context, PendingIntent stopAction);
     }
 
 
@@ -429,6 +458,7 @@ public final class GoBackend implements Backend {
             service.protect(awgGetSocketV4(currentTunnelHandle));
             service.protect(awgGetSocketV6(currentTunnelHandle));
 
+            service.enterForeground();
             launchStatusJob();
         } else {
             if (currentTunnelHandle == -1) {
@@ -442,7 +472,9 @@ public final class GoBackend implements Backend {
             currentConfig = null;
             awgTurnOff(handleToClose);
             try {
-                vpnService.get(0, TimeUnit.NANOSECONDS).stopSelf();
+                final VpnService running = vpnService.get(0, TimeUnit.NANOSECONDS);
+                running.leaveForeground();
+                running.stopSelf();
             } catch (final TimeoutException ignored) { }
         }
 
@@ -522,6 +554,10 @@ public final class GoBackend implements Backend {
         @Override
         public int onStartCommand(@Nullable final Intent intent, final int flags, final int startId) {
             vpnService.complete(this);
+            if (intent != null && ACTION_STOP.equals(intent.getAction())) {
+                stopTunnelFromNotification();
+                return START_NOT_STICKY;
+            }
             if (intent == null || intent.getComponent() == null || !intent.getComponent().getPackageName().equals(getPackageName())) {
                 Log.d(TAG, "Service started by Always-on VPN feature");
                 if (alwaysOnCallback != null)
@@ -532,6 +568,53 @@ public final class GoBackend implements Backend {
 
         public void setOwner(final GoBackend owner) {
             this.owner = owner;
+        }
+
+        /** Show the persistent notification (if the app provided one) and promote the service. */
+        void enterForeground() {
+            final NotificationProvider provider = notificationProvider;
+            if (provider == null)
+                return;
+            try {
+                final Intent stop = new Intent(this, VpnService.class).setAction(ACTION_STOP);
+                final PendingIntent stopAction = PendingIntent.getService(this, 0, stop,
+                        PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
+                final Notification notification = provider.buildNotification(this, stopAction);
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE)
+                    startForeground(provider.getNotificationId(), notification,
+                            ServiceInfo.FOREGROUND_SERVICE_TYPE_SYSTEM_EXEMPTED);
+                else
+                    startForeground(provider.getNotificationId(), notification);
+            } catch (final RuntimeException e) {
+                // The VPN works without the notification (Android still shows its own key icon).
+                Log.w(TAG, "Could not start the foreground notification", e);
+            }
+        }
+
+        void leaveForeground() {
+            try {
+                stopForeground(STOP_FOREGROUND_REMOVE);
+            } catch (final RuntimeException e) {
+                Log.w(TAG, "Could not leave the foreground", e);
+            }
+        }
+
+        /** The "Stop" notification button: same path as a normal disconnect, off the main thread. */
+        private void stopTunnelFromNotification() {
+            final GoBackend backend = owner;
+            if (backend == null || backend.currentTunnel == null) {
+                leaveForeground();
+                stopSelf();
+                return;
+            }
+            final Tunnel tunnel = backend.currentTunnel;
+            new Thread(() -> {
+                try {
+                    backend.setState(tunnel, State.DOWN, null);
+                } catch (final Exception e) {
+                    Log.e(TAG, "Could not stop the tunnel from the notification", e);
+                }
+            }, "NotificationStop").start();
         }
     }
 }
