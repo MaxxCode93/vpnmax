@@ -45,6 +45,19 @@ object Format {
 
     fun rate(bytesPerSecond: Long): String = bytes(bytesPerSecond) + "/s"
 
+    /** Velocidad con cifra y unidad por separado ("1.2", "MB/s"), para pintarlas con distinto tamaño. */
+    fun rateAmount(bytesPerSecond: Long): Amount {
+        val kb = 1024.0
+        val mb = kb * 1024.0
+        val gb = mb * 1024.0
+        return when {
+            bytesPerSecond >= gb -> Amount("%.2f".format(bytesPerSecond / gb), "GB/s")
+            bytesPerSecond >= mb -> Amount("%.1f".format(bytesPerSecond / mb), "MB/s")
+            bytesPerSecond >= kb -> Amount("%.0f".format(bytesPerSecond / kb), "KB/s")
+            else -> Amount("$bytesPerSecond", "B/s")
+        }
+    }
+
     fun elapsed(seconds: Long): String {
         val h = seconds / 3600
         val m = (seconds % 3600) / 60

@@ -28,6 +28,13 @@ sealed interface AccountUi {
     ) : AccountUi {
         val hasPlan: Boolean get() = unlimited || plan != null
 
+        /**
+         * Nombre del plan para mostrar. En una cuenta ilimitada el backend sigue enviando el
+         * nombre del plan original (p. ej. "1 GB mensual"), que sería engañoso: se muestra
+         * solo "Ilimitado".
+         */
+        val planLabel: String get() = if (unlimited) "Ilimitado" else plan ?: "Sin plan"
+
         /** Parte de los datos que QUEDA (0..1). */
         val fractionLeft: Float
             get() = when {

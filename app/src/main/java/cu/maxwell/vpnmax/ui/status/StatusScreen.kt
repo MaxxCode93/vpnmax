@@ -17,6 +17,8 @@ import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.background
@@ -27,8 +29,10 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -37,6 +41,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -68,7 +73,6 @@ import cu.maxwell.vpnmax.core.network.ApiClient
 import cu.maxwell.vpnmax.core.network.Purchase
 import cu.maxwell.vpnmax.core.network.UserMessages
 import cu.maxwell.vpnmax.core.util.Format
-import cu.maxwell.vpnmax.core.vpn.AwgConfig
 import cu.maxwell.vpnmax.core.vpn.AwgEngine
 import cu.maxwell.vpnmax.ui.components.InkBackground
 import cu.maxwell.vpnmax.ui.components.LinkState
@@ -101,7 +105,7 @@ fun StatusScreen(api: ApiClient, tokenStore: TokenStore, onLogout: () -> Unit) {
     var lastNotice by remember { mutableStateOf(Notice("")) }
     var busy by remember { mutableStateOf(false) }
     var tunnelUp by remember { mutableStateOf(engine.refreshState().name == "UP") }
-    var tunnelPort by remember { mutableStateOf<Int?>(null) }
+    var showAbout by remember { mutableStateOf(false) }
     var showAccount by remember { mutableStateOf(false) }
     var confirmLogout by remember { mutableStateOf(false) }
 
@@ -119,6 +123,8 @@ fun StatusScreen(api: ApiClient, tokenStore: TokenStore, onLogout: () -> Unit) {
     var sessionBytes by remember { mutableLongStateOf(0L) }
     var elapsedSec by remember { mutableLongStateOf(0L) }
     var connectedAt by remember { mutableLongStateOf(0L) }
+    // (bajada, subida) en B/s de los últimos segundos, para la gráfica del mosaico de tráfico.
+    var trafficHistory by remember { mutableStateOf(emptyList<Pair<Long, Long>>()) }
 
     // Relojes: hora del servidor (cuenta atrás del plan) y edad de los datos mostrados.
     var serverNow by remember { mutableLongStateOf(api.serverNowMillis()) }
@@ -216,7 +222,6 @@ fun StatusScreen(api: ApiClient, tokenStore: TokenStore, onLogout: () -> Unit) {
         scope.launch {
             try {
                 val raw = withContext(Dispatchers.IO) { api.amneziawgConfig() }
-                tunnelPort = AwgConfig.parse(raw).endpointPort
                 withContext(Dispatchers.IO) { engine.connect(raw) }
                 tunnelUp = engine.refreshState().name == "UP"
                 if (!tunnelUp) notice = Notice("El túnel no arrancó. Inténtalo de nuevo.")
@@ -398,6 +403,7 @@ fun StatusScreen(api: ApiClient, tokenStore: TokenStore, onLogout: () -> Unit) {
             sessionBytes = 0L
             elapsedSec = 0L
             connectedAt = 0L
+            trafficHistory = emptyList()
         } else if (connectedAt == 0L) {
             connectedAt = SystemClock.elapsedRealtime()
         }
@@ -415,6 +421,7 @@ fun StatusScreen(api: ApiClient, tokenStore: TokenStore, onLogout: () -> Unit) {
                 if (lastRx >= 0L) {
                     downBps = (traffic.first - lastRx).coerceAtLeast(0L)
                     upBps = (traffic.second - lastTx).coerceAtLeast(0L)
+                    trafficHistory = (trafficHistory + (downBps to upBps)).takeLast(TRAFFIC_SLOTS)
                 }
                 lastRx = traffic.first
                 lastTx = traffic.second
@@ -431,8 +438,10 @@ fun StatusScreen(api: ApiClient, tokenStore: TokenStore, onLogout: () -> Unit) {
         }
     }
 
-    BackHandler(enabled = showAccount || showPlans) {
-        if (showAccount) {
+    BackHandler(enabled = showAbout || showAccount || showPlans) {
+        if (showAbout) {
+            showAbout = false
+        } else if (showAccount) {
             showAccount = false
             confirmLogout = false
         } else {
@@ -452,9 +461,9 @@ fun StatusScreen(api: ApiClient, tokenStore: TokenStore, onLogout: () -> Unit) {
         LinkState.Off -> VpnMaxColors.Slate
     }
     val headline = when (link) {
-        LinkState.On -> "Protegido"
+        LinkState.On -> "Conectado"
         LinkState.Connecting -> if (tunnelUp) "Desconectando…" else "Conectando…"
-        LinkState.Off -> "Sin protección"
+        LinkState.Off -> "Desconectado"
     }
     val subline = when (link) {
         LinkState.On -> Format.elapsed(elapsedSec)
@@ -480,7 +489,12 @@ fun StatusScreen(api: ApiClient, tokenStore: TokenStore, onLogout: () -> Unit) {
                 .padding(horizontal = 20.dp)
                 .padding(top = 10.dp, bottom = 14.dp),
         ) {
-            TopBar(initial = initial, link = link) { showAccount = true }
+            TopBar(
+                initial = initial,
+                link = link,
+                onAbout = { showAbout = true },
+                onAccount = { showAccount = true },
+            )
             Spacer(Modifier.height(8.dp))
 
             // El orden importa: `ready0 != null` primero permite el smart cast y
@@ -585,16 +599,21 @@ fun StatusScreen(api: ApiClient, tokenStore: TokenStore, onLogout: () -> Unit) {
                     onBuy = { showPlans = true },
                 )
                 Spacer(Modifier.height(10.dp))
-                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    PingTile(ping = ping, modifier = Modifier.weight(1f))
-                    LinkTile(
-                        connected = link == LinkState.On,
-                        downBps = downBps,
-                        upBps = upBps,
-                        sessionBytes = sessionBytes,
-                        tunnelPort = tunnelPort,
-                        modifier = Modifier.weight(1f),
-                    )
+                // Misma altura para los dos mosaicos; con el túnel caído el ping ocupa todo el ancho.
+                Row(
+                    modifier = Modifier.height(IntrinsicSize.Min),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    PingTile(ping = ping, modifier = Modifier.weight(1f).fillMaxHeight())
+                    if (link == LinkState.On) {
+                        TrafficTile(
+                            downBps = downBps,
+                            upBps = upBps,
+                            sessionBytes = sessionBytes,
+                            history = trafficHistory,
+                            modifier = Modifier.weight(1f).fillMaxHeight(),
+                        )
+                    }
                 }
             }
         }
@@ -610,6 +629,15 @@ fun StatusScreen(api: ApiClient, tokenStore: TokenStore, onLogout: () -> Unit) {
             exit = fadeOut(tween(200)) + slideOutVertically(tween(200)) { -it / 2 },
         ) {
             NoticeBanner(notice = lastNotice, onDismiss = { notice = null })
+        }
+
+        // ------------------------------------------------------- acerca de
+        AnimatedVisibility(
+            visible = showAbout,
+            enter = fadeIn(tween(260)) + scaleIn(tween(360), initialScale = 0.92f),
+            exit = fadeOut(tween(200)) + scaleOut(tween(220), targetScale = 0.96f),
+        ) {
+            AboutModal(onClose = { showAbout = false })
         }
 
         // ---------------------------------------------------- hoja de cuenta
@@ -663,7 +691,7 @@ fun StatusScreen(api: ApiClient, tokenStore: TokenStore, onLogout: () -> Unit) {
 // ------------------------------------------------------------------ piezas
 
 @Composable
-private fun TopBar(initial: String, link: LinkState, onAccount: () -> Unit) {
+private fun TopBar(initial: String, link: LinkState, onAbout: () -> Unit, onAccount: () -> Unit) {
     val dot = when (link) {
         LinkState.On -> VpnMaxColors.Signal
         LinkState.Connecting -> VpnMaxColors.Amber
@@ -685,30 +713,51 @@ private fun TopBar(initial: String, link: LinkState, onAccount: () -> Unit) {
                 modifier = Modifier.padding(start = 10.dp),
             )
         }
-        Box(
-            modifier = Modifier
-                .size(44.dp)
-                .clip(CircleShape)
-                .background(VpnMaxColors.Panel)
-                .border(1.dp, VpnMaxColors.Line, CircleShape)
-                .clickable(onClickLabel = "Abrir cuenta", role = Role.Button) { onAccount() },
-            contentAlignment = Alignment.Center,
-        ) {
-            Text(
-                text = initial,
-                color = VpnMaxColors.Text,
-                fontSize = 16.sp,
-                fontWeight = FontWeight.Bold,
-            )
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            // Acerca de: una "i" dibujada, a la izquierda del perfil.
             Box(
                 modifier = Modifier
-                    .align(Alignment.TopEnd)
-                    .padding(6.dp)
-                    .size(10.dp)
+                    .size(44.dp)
                     .clip(CircleShape)
-                    .background(dot)
-                    .border(2.dp, VpnMaxColors.Ink, CircleShape),
-            )
+                    .background(VpnMaxColors.Panel)
+                    .border(1.dp, VpnMaxColors.Line, CircleShape)
+                    .clickable(onClickLabel = "Acerca de", role = Role.Button) { onAbout() },
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(
+                    text = "i",
+                    color = VpnMaxColors.Signal,
+                    fontSize = 19.sp,
+                    fontWeight = FontWeight.Black,
+                    fontFamily = FontFamily.Serif,
+                )
+            }
+            Spacer(Modifier.width(10.dp))
+            Box(
+                modifier = Modifier
+                    .size(44.dp)
+                    .clip(CircleShape)
+                    .background(VpnMaxColors.Panel)
+                    .border(1.dp, VpnMaxColors.Line, CircleShape)
+                    .clickable(onClickLabel = "Abrir cuenta", role = Role.Button) { onAccount() },
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(
+                    text = initial,
+                    color = VpnMaxColors.Text,
+                    fontSize = 16.sp,
+                    fontWeight = FontWeight.Bold,
+                )
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.TopEnd)
+                        .padding(6.dp)
+                        .size(10.dp)
+                        .clip(CircleShape)
+                        .background(dot)
+                        .border(2.dp, VpnMaxColors.Ink, CircleShape),
+                )
+            }
         }
     }
 }

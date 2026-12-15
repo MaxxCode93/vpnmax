@@ -40,7 +40,7 @@ object VpnNotification : GoBackend.NotificationProvider {
 
         val builder = Notification.Builder(context, CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_stat_vpn)
-            .setContentTitle("VPN Max · Protegido")
+            .setContentTitle("VPN Max · Conectado")
             .setContentText("Conectado a ${ServerInfo.DISPLAY_NAME}")
             .setOngoing(true)
             .setOnlyAlertOnce(true)
