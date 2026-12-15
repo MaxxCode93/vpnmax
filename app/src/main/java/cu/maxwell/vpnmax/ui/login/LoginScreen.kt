@@ -1,19 +1,15 @@
 package cu.maxwell.vpnmax.ui.login
 
+import android.util.Patterns
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.core.LinearEasing
-import androidx.compose.animation.core.animateFloat
-import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -25,14 +21,8 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.BasicTextField
-import androidx.compose.foundation.text.KeyboardActions
-import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -44,30 +34,24 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusDirection
-import androidx.compose.ui.focus.onFocusChanged
-import androidx.compose.ui.graphics.SolidColor
-import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.ui.text.input.PasswordVisualTransformation
-import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import cu.maxwell.vpnmax.core.crypto.TokenStore
 import cu.maxwell.vpnmax.core.network.ApiClient
 import cu.maxwell.vpnmax.core.network.PingQuality
-import cu.maxwell.vpnmax.core.network.PingSnapshot
 import cu.maxwell.vpnmax.core.network.UserMessages
 import cu.maxwell.vpnmax.ui.components.InkBackground
-import cu.maxwell.vpnmax.ui.components.LogoMark
 import cu.maxwell.vpnmax.ui.components.Panel
 import cu.maxwell.vpnmax.ui.components.SignalButton
+import cu.maxwell.vpnmax.ui.components.SonarLogo
 import cu.maxwell.vpnmax.ui.components.StatusDot
+import cu.maxwell.vpnmax.ui.components.VmField
 import cu.maxwell.vpnmax.ui.components.qualityColor
 import cu.maxwell.vpnmax.ui.components.rememberPing
 import cu.maxwell.vpnmax.ui.status.ServerPill
@@ -77,8 +61,13 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
+/**
+ * Acceso y alta de cuenta en una sola pantalla, sin scroll: la zona de la marca
+ * ocupa el espacio que sobra y se encoge (o desaparece) con el teclado abierto.
+ */
 @Composable
 fun LoginScreen(api: ApiClient, tokenStore: TokenStore, onLoggedIn: () -> Unit) {
+    var registering by remember { mutableStateOf(false) }
     var email by remember { mutableStateOf("") }
     var password by remember { mutableStateOf("") }
     var revealed by remember { mutableStateOf(false) }
@@ -90,22 +79,27 @@ fun LoginScreen(api: ApiClient, tokenStore: TokenStore, onLoggedIn: () -> Unit) 
     // Antes de entrar ya se ve si el servidor está vivo y cómo responde.
     val ping by rememberPing()
 
-    val canSubmit = !busy && email.isNotBlank() && password.length >= 8
+    val emailOk = Patterns.EMAIL_ADDRESS.matcher(email).matches()
+    val canSubmit = !busy && password.length >= 8 && if (registering) emailOk else email.isNotBlank()
 
     fun submit() {
         if (!canSubmit) return
         focus.clearFocus()
         error = null
         busy = true
+        val creating = registering
+        val mail = email.trim().lowercase()
         scope.launch {
             try {
-                val session = withContext(Dispatchers.IO) { api.login(email, password) }
+                val session = withContext(Dispatchers.IO) {
+                    if (creating) api.register(mail, password) else api.login(mail, password)
+                }
                 tokenStore.save(session.access, session.refresh)
                 onLoggedIn()
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                val text = UserMessages.forLogin(e)
+                val text = if (creating) UserMessages.forRegister(e) else UserMessages.forLogin(e)
                 lastError = text
                 error = text
             } finally {
@@ -123,50 +117,56 @@ fun LoginScreen(api: ApiClient, tokenStore: TokenStore, onLoggedIn: () -> Unit) 
                 .statusBarsPadding()
                 .navigationBarsPadding()
                 .imePadding()
-                .verticalScroll(rememberScrollState())
                 .padding(horizontal = 24.dp)
-                .padding(top = 16.dp, bottom = 24.dp),
+                .padding(top = 8.dp, bottom = 14.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             // ----------------------------------------------------------- marca
-            SonarLogo(ping)
-            Text(
-                text = "VPN MAX",
-                color = VpnMaxColors.Text,
-                fontSize = 36.sp,
-                fontWeight = FontWeight.Black,
-                letterSpacing = (-0.5).sp,
-            )
-            Text(
-                text = "Tu conexión, sin fronteras.",
-                color = VpnMaxColors.Muted,
-                fontSize = 15.sp,
-                modifier = Modifier.padding(top = 6.dp),
-            )
-            Spacer(Modifier.height(16.dp))
-            ServerPill(ping)
-            Spacer(Modifier.height(28.dp))
+            BoxWithConstraints(
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxWidth(),
+                contentAlignment = Alignment.Center,
+            ) {
+                // Lo que queda tras el nombre y el lema es para el logo.
+                val logo = (maxHeight - 76.dp).coerceAtMost(190.dp)
+                val tint = if (ping.quality == PingQuality.Measuring) {
+                    VpnMaxColors.Signal
+                } else {
+                    qualityColor(ping.quality)
+                }
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    if (logo >= 72.dp) SonarLogo(tint = tint, logoSize = logo)
+                    if (maxHeight >= 52.dp) {
+                        Text(
+                            text = "VPN MAX",
+                            color = VpnMaxColors.Text,
+                            fontSize = 32.sp,
+                            fontWeight = FontWeight.Black,
+                            letterSpacing = (-0.5).sp,
+                        )
+                    }
+                    if (maxHeight >= 76.dp) {
+                        Text(
+                            text = "Tu conexión, sin fronteras.",
+                            color = VpnMaxColors.Muted,
+                            fontSize = 14.sp,
+                            modifier = Modifier.padding(top = 2.dp),
+                        )
+                    }
+                }
+            }
 
             // ------------------------------------------------------ formulario
             Panel(
                 modifier = Modifier.fillMaxWidth(),
-                contentPadding = PaddingValues(horizontal = 22.dp, vertical = 24.dp),
+                contentPadding = PaddingValues(horizontal = 18.dp, vertical = 16.dp),
             ) {
-                Text(
-                    text = "Entra a tu cuenta",
-                    color = VpnMaxColors.Text,
-                    fontSize = 21.sp,
-                    fontWeight = FontWeight.Bold,
-                    letterSpacing = (-0.3).sp,
-                )
-                Text(
-                    text = "Usa el correo y la contraseña que te dio el administrador.",
-                    color = VpnMaxColors.Muted,
-                    fontSize = 13.sp,
-                    lineHeight = 18.sp,
-                    modifier = Modifier.padding(top = 6.dp),
-                )
-                Spacer(Modifier.height(22.dp))
+                ModeTabs(registering = registering) {
+                    registering = it
+                    error = null
+                }
+                Spacer(Modifier.height(16.dp))
 
                 VmField(
                     label = "Correo",
@@ -176,8 +176,9 @@ fun LoginScreen(api: ApiClient, tokenStore: TokenStore, onLoggedIn: () -> Unit) 
                     keyboardType = KeyboardType.Email,
                     imeAction = ImeAction.Next,
                     onImeAction = { focus.moveFocus(FocusDirection.Down) },
+                    fieldHeight = 50.dp,
                 )
-                Spacer(Modifier.height(14.dp))
+                Spacer(Modifier.height(10.dp))
                 VmField(
                     label = "Contraseña",
                     placeholder = "8 caracteres o más",
@@ -189,6 +190,7 @@ fun LoginScreen(api: ApiClient, tokenStore: TokenStore, onLoggedIn: () -> Unit) 
                     isPassword = true,
                     revealed = revealed,
                     onToggleReveal = { revealed = !revealed },
+                    fieldHeight = 50.dp,
                 )
 
                 AnimatedVisibility(
@@ -198,22 +200,22 @@ fun LoginScreen(api: ApiClient, tokenStore: TokenStore, onLoggedIn: () -> Unit) 
                 ) {
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
-                        modifier = Modifier.padding(top = 16.dp),
+                        modifier = Modifier.padding(top = 12.dp),
                     ) {
                         StatusDot(VpnMaxColors.Coral)
                         Text(
                             text = lastError,
                             color = VpnMaxColors.Coral,
                             fontSize = 13.sp,
-                            lineHeight = 18.sp,
+                            lineHeight = 17.sp,
                             modifier = Modifier.padding(start = 10.dp),
                         )
                     }
                 }
 
-                Spacer(Modifier.height(24.dp))
+                Spacer(Modifier.height(16.dp))
                 SignalButton(
-                    text = "Entrar",
+                    text = if (registering) "Crear cuenta" else "Entrar",
                     loading = busy,
                     enabled = canSubmit || busy,
                     onClick = { submit() },
@@ -221,132 +223,56 @@ fun LoginScreen(api: ApiClient, tokenStore: TokenStore, onLoggedIn: () -> Unit) 
             }
 
             // -------------------------------------------------------------- pie
-            Spacer(Modifier.height(24.dp))
+            Spacer(Modifier.height(12.dp))
+            ServerPill(ping)
             Text(
-                text = "El alta y los pagos los gestiona el administrador. " +
-                    "Tu tráfico viaja por un túnel AmneziaWG cifrado.",
+                text = if (registering) "Al crear la cuenta podrás elegir un plan." else "Túnel AmneziaWG cifrado.",
                 color = VpnMaxColors.Faint,
                 fontSize = 12.sp,
-                lineHeight = 17.sp,
                 textAlign = TextAlign.Center,
+                modifier = Modifier.padding(top = 8.dp),
             )
         }
     }
 }
 
-/**
- * Logo con anillos de sonar que se expanden sin parar. Su color es el de la
- * calidad del enlace al servidor: lima si responde bien, coral si no responde.
- */
+/** Selector Entrar / Crear cuenta. */
 @Composable
-private fun SonarLogo(ping: PingSnapshot) {
-    val tint = if (ping.quality == PingQuality.Measuring) VpnMaxColors.Signal else qualityColor(ping.quality)
-    val transition = rememberInfiniteTransition(label = "login-sonar")
-    val phase by transition.animateFloat(
-        initialValue = 0f,
-        targetValue = 1f,
-        animationSpec = infiniteRepeatable(tween(4200, easing = LinearEasing)),
-        label = "login-sonar-phase",
-    )
-
-    Box(modifier = Modifier.size(210.dp), contentAlignment = Alignment.Center) {
-        Canvas(Modifier.fillMaxSize()) {
-            val c = center
-            val half = size.minDimension / 2f
-            val start = 38.dp.toPx()
-            for (k in 0..2) {
-                val p = (phase + k / 3f) % 1f
-                drawCircle(
-                    color = tint.copy(alpha = (1f - p) * 0.38f),
-                    radius = start + (half - start) * p,
-                    center = c,
-                    style = Stroke(width = 1.6.dp.toPx()),
-                )
-            }
-        }
-        LogoMark(markSize = 68.dp)
+private fun ModeTabs(registering: Boolean, onChange: (Boolean) -> Unit) {
+    val shape = RoundedCornerShape(14.dp)
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(shape)
+            .background(VpnMaxColors.Ink.copy(alpha = 0.6f))
+            .padding(4.dp),
+    ) {
+        Tab("Entrar", selected = !registering, modifier = Modifier.weight(1f)) { onChange(false) }
+        Tab("Crear cuenta", selected = registering, modifier = Modifier.weight(1f)) { onChange(true) }
     }
 }
 
 @Composable
-private fun VmField(
-    label: String,
-    placeholder: String,
-    value: String,
-    onValueChange: (String) -> Unit,
-    keyboardType: KeyboardType,
-    imeAction: ImeAction,
-    onImeAction: () -> Unit,
-    modifier: Modifier = Modifier,
-    isPassword: Boolean = false,
-    revealed: Boolean = false,
-    onToggleReveal: (() -> Unit)? = null,
-) {
-    var focused by remember { mutableStateOf(false) }
-    val border by animateColorAsState(
-        targetValue = if (focused) VpnMaxColors.Signal else VpnMaxColors.Line,
-        animationSpec = tween(160),
-        label = "field-border",
+private fun Tab(text: String, selected: Boolean, modifier: Modifier, onClick: () -> Unit) {
+    val background by animateColorAsState(
+        targetValue = if (selected) VpnMaxColors.PanelHi else VpnMaxColors.Ink.copy(alpha = 0f),
+        animationSpec = tween(180),
+        label = "tab-bg",
     )
-    val shape = RoundedCornerShape(16.dp)
-
-    Column(modifier) {
+    val shape = RoundedCornerShape(11.dp)
+    Box(
+        modifier = modifier
+            .clip(shape)
+            .background(background)
+            .clickable(role = Role.Tab, onClick = onClick)
+            .padding(vertical = 10.dp),
+        contentAlignment = Alignment.Center,
+    ) {
         Text(
-            text = label.uppercase(),
-            color = if (focused) VpnMaxColors.Signal else VpnMaxColors.Muted,
-            fontSize = 11.sp,
-            fontWeight = FontWeight.SemiBold,
-            letterSpacing = 1.4.sp,
+            text = text,
+            color = if (selected) VpnMaxColors.Signal else VpnMaxColors.Muted,
+            fontSize = 14.sp,
+            fontWeight = FontWeight.Bold,
         )
-        Spacer(Modifier.height(8.dp))
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(54.dp)
-                .clip(shape)
-                .background(VpnMaxColors.Ink.copy(alpha = 0.6f))
-                .border(1.dp, border, shape)
-                .padding(horizontal = 16.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Box(modifier = Modifier.weight(1f)) {
-                if (value.isEmpty()) {
-                    Text(text = placeholder, color = VpnMaxColors.Faint, fontSize = 16.sp)
-                }
-                BasicTextField(
-                    value = value,
-                    onValueChange = onValueChange,
-                    singleLine = true,
-                    textStyle = TextStyle(color = VpnMaxColors.Text, fontSize = 16.sp),
-                    cursorBrush = SolidColor(VpnMaxColors.Signal),
-                    visualTransformation = if (isPassword && !revealed) {
-                        PasswordVisualTransformation()
-                    } else {
-                        VisualTransformation.None
-                    },
-                    keyboardOptions = KeyboardOptions(keyboardType = keyboardType, imeAction = imeAction),
-                    keyboardActions = KeyboardActions(
-                        onNext = { onImeAction() },
-                        onDone = { onImeAction() },
-                    ),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .onFocusChanged { focused = it.isFocused },
-                )
-            }
-            if (onToggleReveal != null) {
-                Text(
-                    text = if (revealed) "OCULTAR" else "VER",
-                    color = VpnMaxColors.Muted,
-                    fontSize = 11.sp,
-                    fontWeight = FontWeight.Bold,
-                    letterSpacing = 1.2.sp,
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(10.dp))
-                        .clickable(role = Role.Button) { onToggleReveal() }
-                        .padding(horizontal = 8.dp, vertical = 8.dp),
-                )
-            }
-        }
     }
 }

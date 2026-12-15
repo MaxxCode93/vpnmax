@@ -46,6 +46,25 @@ object UserMessages {
         },
     )
 
+    /** Creación de cuenta. */
+    fun forRegister(exc: Throwable): String = Redact.ip(
+        when ((exc as? ApiException)?.status) {
+            409 -> "Ese correo ya tiene cuenta. Prueba a entrar."
+            422 -> "Revisa el correo y usa 8 caracteres o más."
+            429 -> "Demasiados registros desde esta conexión. Espera unos minutos."
+            else -> forApi(exc)
+        },
+    )
+
+    /** Compra de planes. */
+    fun forPurchase(exc: Throwable): String = Redact.ip(
+        when ((exc as? ApiException)?.status) {
+            404 -> "Ese plan ya no está disponible. Elige otro."
+            409 -> (exc as? ApiException)?.detail ?: "Ya tienes una solicitud pendiente."
+            else -> forApi(exc)
+        },
+    )
+
     /** Arranque y parada del túnel. */
     fun forTunnel(exc: Throwable): String = Redact.ip(
         when (exc) {

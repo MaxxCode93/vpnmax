@@ -22,6 +22,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -30,11 +31,10 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -48,16 +48,19 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.scale
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import cu.maxwell.vpnmax.core.crypto.TokenStore
 import cu.maxwell.vpnmax.core.network.ApiClient
+import cu.maxwell.vpnmax.core.network.Purchase
 import cu.maxwell.vpnmax.core.network.UserMessages
 import cu.maxwell.vpnmax.core.util.Format
 import cu.maxwell.vpnmax.core.vpn.AwgConfig
@@ -96,6 +99,14 @@ fun StatusScreen(api: ApiClient, tokenStore: TokenStore, onLogout: () -> Unit) {
     var showAccount by remember { mutableStateOf(false) }
     var confirmLogout by remember { mutableStateOf(false) }
 
+    // Compra de planes.
+    var showPlans by remember { mutableStateOf(false) }
+    var plansUi by remember { mutableStateOf<PlansUi>(PlansUi.Loading) }
+    var selectedPlan by remember { mutableStateOf<Int?>(null) }
+    var contact by remember { mutableStateOf("") }
+    var shopBusy by remember { mutableStateOf(false) }
+    var lastPendingId by remember { mutableStateOf<Int?>(null) }
+
     // Métricas en vivo del túnel.
     var downBps by remember { mutableLongStateOf(0L) }
     var upBps by remember { mutableLongStateOf(0L) }
@@ -114,12 +125,83 @@ fun StatusScreen(api: ApiClient, tokenStore: TokenStore, onLogout: () -> Unit) {
         try {
             val account = withContext(Dispatchers.IO) { api.me() }
             accountUi = account.toUi(SystemClock.elapsedRealtime())
+
+            // Si la solicitud pendiente se resolvió, se avisa del resultado.
+            val before = lastPendingId
+            val now = account.pendingPurchase?.id
+            lastPendingId = now
+            if (before != null && now == null) {
+                val result = runCatching {
+                    withContext(Dispatchers.IO) { api.purchases().firstOrNull { it.id == before } }
+                }.getOrNull()
+                when (result?.status) {
+                    "approved" -> notice = Notice("¡Tu plan ya está activo!", Tone.Ok)
+                    "rejected" -> notice = Notice(
+                        "Solicitud rechazada" + (result?.adminNote?.let { ": $it" } ?: "."),
+                        Tone.Warn,
+                    )
+                }
+            }
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
             Log.w(TAG, "no se pudo cargar la cuenta", e)
             // Un fallo puntual no debe borrar datos que ya se tenían.
             if (accountUi !is AccountUi.Ready) accountUi = AccountUi.Failed(UserMessages.forApi(e))
+        }
+    }
+
+    suspend fun loadPlans() {
+        plansUi = PlansUi.Loading
+        plansUi = try {
+            val list = withContext(Dispatchers.IO) { api.plans() }
+            if (selectedPlan?.let { sel -> list.none { it.id == sel } } == true) selectedPlan = null
+            PlansUi.Ready(list)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            PlansUi.Failed(UserMessages.forApi(e))
+        }
+    }
+
+    fun requestPlan() {
+        val id = selectedPlan ?: return
+        if (shopBusy) return
+        shopBusy = true
+        scope.launch {
+            try {
+                withContext(Dispatchers.IO) { api.requestPurchase(id, contact) }
+                notice = Notice("Solicitud enviada. Revisa tu correo.", Tone.Ok)
+                loadAccount()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                notice = Notice(UserMessages.forPurchase(e), Tone.Warn)
+                // Un 409 significa que ya había una pendiente: se muestra.
+                if ((e as? cu.maxwell.vpnmax.core.network.ApiException)?.status == 409) loadAccount()
+            } finally {
+                shopBusy = false
+            }
+        }
+    }
+
+    fun cancelRequest(purchase: Purchase) {
+        if (shopBusy) return
+        shopBusy = true
+        scope.launch {
+            try {
+                withContext(Dispatchers.IO) { api.cancelPurchase(purchase.id) }
+                lastPendingId = null
+                notice = Notice("Solicitud cancelada.", Tone.Info)
+                loadAccount()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                notice = Notice(UserMessages.forPurchase(e), Tone.Warn)
+                loadAccount()
+            } finally {
+                shopBusy = false
+            }
         }
     }
 
@@ -185,8 +267,8 @@ fun StatusScreen(api: ApiClient, tokenStore: TokenStore, onLogout: () -> Unit) {
     fun blockReason(): String? {
         val account = accountUi as? AccountUi.Ready ?: return null
         return when {
-            !account.hasPlan -> "No tienes un plan activo. Pide a tu administrador que lo active."
-            account.outOfData -> "Se agotaron tus datos. Pide una recarga a tu administrador."
+            !account.hasPlan -> "No tienes un plan activo. Elige uno para conectar."
+            account.outOfData -> "Se agotaron tus datos. Toca RENOVAR para pedir más."
             else -> null
         }
     }
@@ -221,6 +303,24 @@ fun StatusScreen(api: ApiClient, tokenStore: TokenStore, onLogout: () -> Unit) {
     // Cuenta: al abrir y cada vez que la app vuelve a primer plano.
     LaunchedEffect(started) {
         if (started) loadAccount()
+    }
+
+    val ready0 = accountUi as? AccountUi.Ready
+    val pending = ready0?.pendingPurchase
+    val plansMode = ready0?.let { !it.hasPlan || showPlans } == true
+
+    // Catálogo: se carga al entrar en la pantalla de compra.
+    LaunchedEffect(plansMode, started) {
+        if (plansMode && started && plansUi !is PlansUi.Ready) loadPlans()
+    }
+
+    // Con una solicitud en espera se consulta al servidor cada 15 s para ver si ya la resolvieron.
+    LaunchedEffect(pending?.id, started) {
+        if (pending == null || !started) return@LaunchedEffect
+        while (true) {
+            delay(15_000)
+            loadAccount()
+        }
     }
 
     // Relojes (cada 5 s, solo con la app a la vista).
@@ -301,9 +401,13 @@ fun StatusScreen(api: ApiClient, tokenStore: TokenStore, onLogout: () -> Unit) {
         }
     }
 
-    BackHandler(enabled = showAccount) {
-        showAccount = false
-        confirmLogout = false
+    BackHandler(enabled = showAccount || showPlans) {
+        if (showAccount) {
+            showAccount = false
+            confirmLogout = false
+        } else {
+            showPlans = false
+        }
     }
 
     // ------------------------------------------------------------ derivados
@@ -335,71 +439,109 @@ fun StatusScreen(api: ApiClient, tokenStore: TokenStore, onLogout: () -> Unit) {
     val ageSeconds = readyNow?.let { ((localNow - it.fetchedAt) / 1000L).coerceAtLeast(0L) } ?: 0L
 
     Box(modifier = Modifier.fillMaxSize()) {
-        InkBackground(glow = glow, focusY = 0.27f)
+        InkBackground(glow = if (plansMode) VpnMaxColors.Amber else glow, focusY = 0.27f)
 
+        // Todo cabe en pantalla: sin scroll. El héroe toma el espacio que sobra.
         Column(
             modifier = Modifier
                 .fillMaxSize()
                 .statusBarsPadding()
                 .navigationBarsPadding()
-                .verticalScroll(rememberScrollState())
                 .padding(horizontal = 20.dp)
-                .padding(top = 12.dp, bottom = 20.dp),
+                .padding(top = 10.dp, bottom = 14.dp),
         ) {
             TopBar(initial = initial, link = link) { showAccount = true }
+            Spacer(Modifier.height(8.dp))
 
-            // ---------------------------------------------------------- héroe
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(top = 14.dp, bottom = 22.dp),
-                horizontalAlignment = Alignment.CenterHorizontally,
-            ) {
-                PowerButton(
-                    state = link,
-                    enabled = !busy,
-                    onClick = { toggle() },
-                    sonarTick = ping.sequence,
-                    sonarColor = qualityColor(ping.quality),
-                    sonarActive = ping.lastReplied,
-                )
-                Spacer(Modifier.height(18.dp))
-                Crossfade(targetState = headline, label = "headline") { text ->
-                    Text(
-                        text = text,
-                        color = VpnMaxColors.Text,
-                        fontSize = 30.sp,
-                        fontWeight = FontWeight.Black,
-                        letterSpacing = (-0.6).sp,
-                    )
+            if (plansMode && ready0 != null) {
+                // ------------------------------------------------ comprar plan
+                Crossfade(
+                    targetState = pending?.id,
+                    label = "shop",
+                    modifier = Modifier.weight(1f),
+                ) { pendingId ->
+                    if (pendingId != null && pending != null) {
+                        PendingPanel(
+                            purchase = pending,
+                            email = ready0.email,
+                            sentAgoSeconds = secondsSince(pending.createdAt, serverNow),
+                            busy = shopBusy,
+                            onRefresh = { scope.launch { loadAccount() } },
+                            onCancel = { cancelRequest(pending) },
+                            onBack = if (ready0.hasPlan) ({ showPlans = false }) else null,
+                        )
+                    } else {
+                        PlansPanel(
+                            plans = plansUi,
+                            renewing = ready0.hasPlan,
+                            selectedId = selectedPlan,
+                            onSelect = { selectedPlan = it },
+                            contact = contact,
+                            onContact = { contact = it },
+                            busy = shopBusy,
+                            onRequest = { requestPlan() },
+                            onRetry = { scope.launch { loadPlans() } },
+                            onBack = if (ready0.hasPlan) ({ showPlans = false }) else null,
+                        )
+                    }
                 }
-                Spacer(Modifier.height(6.dp))
-                Text(
-                    text = subline,
-                    color = if (link == LinkState.On) VpnMaxColors.Signal else VpnMaxColors.Muted,
-                    fontSize = if (link == LinkState.On) 16.sp else 14.sp,
-                    fontFamily = if (link == LinkState.On) VpnMaxMono else FontFamily.Default,
-                    fontWeight = if (link == LinkState.On) FontWeight.Bold else FontWeight.Normal,
-                    textAlign = TextAlign.Center,
-                )
-                Spacer(Modifier.height(16.dp))
-                ServerPill(ping)
-            }
-
-            // ------------------------------------------- tráfico, cuenta y ping
-            AnimatedVisibility(
-                visible = link == LinkState.On,
-                enter = fadeIn() + expandVertically(),
-                exit = fadeOut() + shrinkVertically(),
-            ) {
-                Column {
-                    TrafficCard(downBps = downBps, upBps = upBps, sessionBytes = sessionBytes)
-                    Spacer(Modifier.height(12.dp))
+            } else {
+                // ---------------------------------------------------- héroe
+                BoxWithConstraints(
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxWidth(),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    // Altura que queda tras el titular y el subtítulo (~76 dp).
+                    val button = (maxHeight - 76.dp).coerceIn(150.dp, 236.dp)
+                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        Box(
+                            modifier = Modifier.size(button),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            // El botón se dibuja a 236 dp y se escala, sin tocar su lógica.
+                            PowerButton(
+                                state = link,
+                                enabled = !busy,
+                                onClick = { toggle() },
+                                modifier = Modifier
+                                    .requiredSize(236.dp)
+                                    .scale(button.value / 236f),
+                                sonarTick = ping.sequence,
+                                sonarColor = qualityColor(ping.quality),
+                                sonarActive = ping.lastReplied,
+                            )
+                        }
+                        Spacer(Modifier.height(6.dp))
+                        Crossfade(targetState = headline, label = "headline") { text ->
+                            Text(
+                                text = text,
+                                color = VpnMaxColors.Text,
+                                fontSize = 28.sp,
+                                fontWeight = FontWeight.Black,
+                                letterSpacing = (-0.6).sp,
+                            )
+                        }
+                        Text(
+                            text = subline,
+                            color = if (link == LinkState.On) VpnMaxColors.Signal else VpnMaxColors.Muted,
+                            fontSize = if (link == LinkState.On) 16.sp else 13.sp,
+                            fontFamily = if (link == LinkState.On) VpnMaxMono else FontFamily.Default,
+                            fontWeight = if (link == LinkState.On) FontWeight.Bold else FontWeight.Normal,
+                            textAlign = TextAlign.Center,
+                            maxLines = 1,
+                            modifier = Modifier.padding(top = 2.dp),
+                        )
+                    }
                 }
-            }
 
-            Reveal(delayMillis = 0) {
-                DataCard(
+                // ----------------------------------- cuenta, ping y enlace
+                if (pending != null) {
+                    PendingStrip(plan = pending.plan, onClick = { showPlans = true })
+                    Spacer(Modifier.height(8.dp))
+                }
+                CompactDataCard(
                     ui = accountUi,
                     nowMillis = serverNow,
                     ageSeconds = ageSeconds,
@@ -408,11 +550,20 @@ fun StatusScreen(api: ApiClient, tokenStore: TokenStore, onLogout: () -> Unit) {
                         accountUi = AccountUi.Loading
                         scope.launch { loadAccount() }
                     },
+                    onBuy = { showPlans = true },
                 )
-            }
-            Spacer(Modifier.height(12.dp))
-            Reveal(delayMillis = 120) {
-                PingCard(ping = ping)
+                Spacer(Modifier.height(10.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    PingTile(ping = ping, modifier = Modifier.weight(1f))
+                    LinkTile(
+                        connected = link == LinkState.On,
+                        downBps = downBps,
+                        upBps = upBps,
+                        sessionBytes = sessionBytes,
+                        tunnelPort = tunnelPort,
+                        modifier = Modifier.weight(1f),
+                    )
+                }
             }
         }
 
@@ -460,6 +611,11 @@ fun StatusScreen(api: ApiClient, tokenStore: TokenStore, onLogout: () -> Unit) {
                 ping = ping,
                 tunnelPort = tunnelPort,
                 confirmLogout = confirmLogout,
+                onBuy = {
+                    showAccount = false
+                    confirmLogout = false
+                    showPlans = true
+                },
                 onLogout = {
                     if (confirmLogout) {
                         tokenStore.clear()
