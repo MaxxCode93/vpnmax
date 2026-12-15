@@ -8,6 +8,10 @@
 #include <stdlib.h>
 #include <string.h>
 
+/* Se incluye la cabecera para que la definición use el mismo enlace (extern "C")
+   que la declaración que ve elf-cleaner.cpp al compilarse como C++. */
+#include "arghandling.h"
+
 /* Test whether the next argument in ARGV matches SSTR or a prefix of
    LSTR (at least MINLEN characters).  If so, then if VALPTR is non-null
    (the argument is supposed to have a value) store in *VALPTR either
