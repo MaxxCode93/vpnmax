@@ -44,7 +44,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import cu.maxwell.vpnmax.core.crypto.TokenStore
 import cu.maxwell.vpnmax.core.network.ApiClient
-import cu.maxwell.vpnmax.core.network.PingQuality
 import cu.maxwell.vpnmax.core.network.UserMessages
 import cu.maxwell.vpnmax.ui.components.InkBackground
 import cu.maxwell.vpnmax.ui.components.Panel
@@ -52,9 +51,6 @@ import cu.maxwell.vpnmax.ui.components.SignalButton
 import cu.maxwell.vpnmax.ui.components.SonarLogo
 import cu.maxwell.vpnmax.ui.components.StatusDot
 import cu.maxwell.vpnmax.ui.components.VmField
-import cu.maxwell.vpnmax.ui.components.qualityColor
-import cu.maxwell.vpnmax.ui.components.rememberPing
-import cu.maxwell.vpnmax.ui.status.ServerPill
 import cu.maxwell.vpnmax.ui.theme.VpnMaxColors
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -76,8 +72,6 @@ fun LoginScreen(api: ApiClient, tokenStore: TokenStore, onLoggedIn: () -> Unit) 
     var lastError by remember { mutableStateOf("") }
     val scope = rememberCoroutineScope()
     val focus = LocalFocusManager.current
-    // Antes de entrar ya se ve si el servidor está vivo y cómo responde.
-    val ping by rememberPing()
 
     val emailOk = Patterns.EMAIL_ADDRESS.matcher(email).matches()
     val canSubmit = !busy && password.length >= 8 && if (registering) emailOk else email.isNotBlank()
@@ -133,13 +127,8 @@ fun LoginScreen(api: ApiClient, tokenStore: TokenStore, onLoggedIn: () -> Unit) 
                 val available = maxHeight
                 // Lo que queda tras el nombre y el lema es para el logo.
                 val logo = (available - 76.dp).coerceAtMost(190.dp)
-                val tint = if (ping.quality == PingQuality.Measuring) {
-                    VpnMaxColors.Signal
-                } else {
-                    qualityColor(ping.quality)
-                }
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    if (logo >= 72.dp) SonarLogo(tint = tint, logoSize = logo)
+                    if (logo >= 72.dp) SonarLogo(tint = VpnMaxColors.Signal, logoSize = logo)
                     if (available >= 52.dp) {
                         Text(
                             text = "VPN MAX",
@@ -227,15 +216,39 @@ fun LoginScreen(api: ApiClient, tokenStore: TokenStore, onLoggedIn: () -> Unit) 
 
             // -------------------------------------------------------------- pie
             Spacer(Modifier.height(12.dp))
-            ServerPill(ping)
-            Text(
-                text = if (registering) "Al crear la cuenta podrás elegir un plan." else "Túnel AmneziaWG cifrado.",
-                color = VpnMaxColors.Faint,
-                fontSize = 12.sp,
-                textAlign = TextAlign.Center,
-                modifier = Modifier.padding(top = 8.dp),
-            )
+            if (registering) {
+                Text(
+                    text = "Al crear la cuenta podrás elegir un plan.",
+                    color = VpnMaxColors.Faint,
+                    fontSize = 12.sp,
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier.padding(bottom = 8.dp),
+                )
+            }
+            Credits()
         }
+    }
+}
+
+/** Créditos del pie de la pantalla de acceso y registro. */
+@Composable
+private fun Credits() {
+    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+        Text(
+            text = "Crafted by Maxwell",
+            color = VpnMaxColors.Muted,
+            fontSize = 12.sp,
+            fontWeight = FontWeight.SemiBold,
+            letterSpacing = 0.4.sp,
+            textAlign = TextAlign.Center,
+        )
+        Text(
+            text = "RhaSoft Team 2026",
+            color = VpnMaxColors.Faint,
+            fontSize = 11.sp,
+            textAlign = TextAlign.Center,
+            modifier = Modifier.padding(top = 2.dp),
+        )
     }
 }
 
