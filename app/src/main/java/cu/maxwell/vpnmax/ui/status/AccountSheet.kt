@@ -104,7 +104,11 @@ fun AccountSheet(
                         .height(IntrinsicSize.Min),
                     horizontalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
-                    ExpiryTile(ready, secondsLeft, Modifier.weight(1f).fillMaxHeight())
+                    if (ready.unlimited) {
+                        UsedTile(ready, Modifier.weight(1f).fillMaxHeight())
+                    } else {
+                        ExpiryTile(ready, secondsLeft, Modifier.weight(1f).fillMaxHeight())
+                    }
                     DevicesTile(ready, Modifier.weight(1f).fillMaxHeight())
                 }
                 Spacer(Modifier.height(12.dp))
@@ -113,11 +117,14 @@ fun AccountSheet(
         }
 
         Spacer(Modifier.height(16.dp))
-        SignalButton(
-            text = if (ready?.hasPlan == true) "Renovar o recargar plan" else "Elegir un plan",
-            onClick = onBuy,
-        )
-        Spacer(Modifier.height(8.dp))
+        // Un plan ilimitado no se renueva ni se recarga: el botón no existe.
+        if (ready?.unlimited != true) {
+            SignalButton(
+                text = if (ready?.hasPlan == true) "Renovar o recargar plan" else "Elegir un plan",
+                onClick = onBuy,
+            )
+            Spacer(Modifier.height(8.dp))
+        }
         SignalButton(
             text = if (confirmLogout) "Toca otra vez para cerrar sesión" else "Cerrar sesión",
             tone = ButtonTone.Coral,
@@ -168,7 +175,7 @@ private fun Identity(email: String?, ready: AccountUi.Ready?) {
         }
         if (ready != null) {
             Chip(
-                text = (ready.plan ?: if (ready.unlimited) "Ilimitado" else "Sin plan").uppercase(),
+                text = ready.planLabel.uppercase(),
                 color = if (ready.hasPlan) VpnMaxColors.Ice else VpnMaxColors.Faint,
                 modifier = Modifier.padding(start = 8.dp),
             )
@@ -225,11 +232,10 @@ private fun UsageBlock(ui: AccountUi.Ready) {
             )
         }
 
-        Spacer(Modifier.height(12.dp))
-        UsageBar(fraction = ui.fractionLeft, color = barColor)
-        Spacer(Modifier.height(8.dp))
-
         if (!ui.unlimited) {
+            Spacer(Modifier.height(12.dp))
+            UsageBar(fraction = ui.fractionLeft, color = barColor)
+            Spacer(Modifier.height(8.dp))
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -304,6 +310,32 @@ private fun ExpiryTile(ui: AccountUi.Ready, secondsLeft: Long?, modifier: Modifi
         Text(
             text = ui.expiresAt?.takeIf { (secondsLeft ?: 0L) > 0L }?.let { PlanTime.dateTime(it) }
                 ?: if (ui.expiresAt == null) "plan sin fecha límite" else "renueva para seguir",
+            color = VpnMaxColors.Faint,
+            fontSize = 11.sp,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.padding(top = 2.dp),
+        )
+    }
+}
+
+/** Consumo acumulado: lo único medible en un plan ilimitado. */
+@Composable
+private fun UsedTile(ui: AccountUi.Ready, modifier: Modifier) {
+    SheetCard(modifier) {
+        TileLabel("USADO")
+        Text(
+            text = ui.usedGb?.let { Format.gb(it).toString() } ?: "—",
+            color = VpnMaxColors.Text,
+            fontSize = 20.sp,
+            fontWeight = FontWeight.Bold,
+            fontFamily = VpnMaxMono,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.padding(top = 6.dp),
+        )
+        Text(
+            text = "sin límite de datos",
             color = VpnMaxColors.Faint,
             fontSize = 11.sp,
             maxLines = 1,
