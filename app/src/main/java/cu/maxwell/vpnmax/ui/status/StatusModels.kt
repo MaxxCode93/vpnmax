@@ -1,6 +1,7 @@
 package cu.maxwell.vpnmax.ui.status
 
 import cu.maxwell.vpnmax.core.network.Account
+import cu.maxwell.vpnmax.core.network.Purchase
 import cu.maxwell.vpnmax.core.util.PlanTime
 import java.time.Instant
 
@@ -22,6 +23,8 @@ sealed interface AccountUi {
         val maxDevices: Int?,
         /** `SystemClock.elapsedRealtime()` en el momento de recibirlo. */
         val fetchedAt: Long,
+        /** Solicitud de compra esperando a un administrador, si la hay. */
+        val pendingPurchase: Purchase? = null,
     ) : AccountUi {
         val hasPlan: Boolean get() = unlimited || plan != null
 
@@ -48,6 +51,7 @@ fun Account.toUi(fetchedAt: Long): AccountUi.Ready = AccountUi.Ready(
     devicesUsed = devicesUsed,
     maxDevices = maxDevices,
     fetchedAt = fetchedAt,
+    pendingPurchase = pendingPurchase,
 )
 
 enum class Tone { Error, Warn, Info, Ok }

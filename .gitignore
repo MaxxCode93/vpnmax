@@ -26,3 +26,7 @@ keystore.properties
 
 # Logs
 *.log
+# Python
+__pycache__/
+*.pyc
+.pytest_cache/

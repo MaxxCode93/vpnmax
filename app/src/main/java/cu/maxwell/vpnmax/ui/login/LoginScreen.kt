@@ -128,8 +128,11 @@ fun LoginScreen(api: ApiClient, tokenStore: TokenStore, onLoggedIn: () -> Unit) 
                     .fillMaxWidth(),
                 contentAlignment = Alignment.Center,
             ) {
+                // Se copia la medida a un val local: `maxHeight` pertenece a
+                // BoxWithConstraintsScope y no se puede leer desde lambdas anidadas.
+                val available = maxHeight
                 // Lo que queda tras el nombre y el lema es para el logo.
-                val logo = (maxHeight - 76.dp).coerceAtMost(190.dp)
+                val logo = (available - 76.dp).coerceAtMost(190.dp)
                 val tint = if (ping.quality == PingQuality.Measuring) {
                     VpnMaxColors.Signal
                 } else {
@@ -137,7 +140,7 @@ fun LoginScreen(api: ApiClient, tokenStore: TokenStore, onLoggedIn: () -> Unit) 
                 }
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
                     if (logo >= 72.dp) SonarLogo(tint = tint, logoSize = logo)
-                    if (maxHeight >= 52.dp) {
+                    if (available >= 52.dp) {
                         Text(
                             text = "VPN MAX",
                             color = VpnMaxColors.Text,
@@ -146,7 +149,7 @@ fun LoginScreen(api: ApiClient, tokenStore: TokenStore, onLoggedIn: () -> Unit) 
                             letterSpacing = (-0.5).sp,
                         )
                     }
-                    if (maxHeight >= 76.dp) {
+                    if (available >= 76.dp) {
                         Text(
                             text = "Tu conexión, sin fronteras.",
                             color = VpnMaxColors.Muted,

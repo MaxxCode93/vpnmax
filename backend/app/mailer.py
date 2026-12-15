@@ -9,6 +9,7 @@ import smtplib
 import ssl
 import threading
 from email.message import EmailMessage
+from email.utils import formatdate, make_msgid, parseaddr
 
 from .config import settings
 
@@ -47,6 +48,11 @@ def build(to: str, subject: str, text: str) -> EmailMessage:
     msg["Subject"] = subject
     if settings().support_email:
         msg["Reply-To"] = settings().support_email
+    # Cabeceras que los filtros anti-spam esperan ver siempre.
+    msg["Date"] = formatdate(localtime=False)
+    _from = parseaddr(str(msg["From"]))[1]
+    _domain = _from.split("@")[-1] if "@" in _from else None
+    msg["Message-ID"] = make_msgid(domain=_domain)
     msg.set_content(text)
     return msg
 
