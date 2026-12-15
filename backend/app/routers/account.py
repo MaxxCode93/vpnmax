@@ -6,8 +6,9 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from ..db import get_db
-from ..models import Device, Plan, User
-from ..schemas import Me, PlanOut
+from ..models import Device, Plan, PurchaseRequest, User
+from ..purchases import pending_for
+from ..schemas import Me, PlanOut, PurchaseOut
 from ..security import decode_token
 from ..subscriptions import active_subscription, summary
 
@@ -32,7 +33,23 @@ def current_user(
     user = db.get(User, int(claims["sub"]))
     if user is None:
         raise HTTPException(status_code=401, detail="Usuario inexistente")
+    if not user.is_active:
+        raise HTTPException(status_code=403, detail="Cuenta suspendida")
     return user
+
+
+def purchase_out(req: PurchaseRequest) -> PurchaseOut:
+    """Las fechas son UTC ingenuas en la base: se declaran con Z para el cliente."""
+    return PurchaseOut(
+        id=req.id,
+        plan_id=req.plan_id,
+        plan=req.plan_name,
+        price_cup=req.price_cup,
+        status=req.status,
+        created_at=req.created_at.isoformat() + "Z",
+        resolved_at=req.resolved_at.isoformat() + "Z" if req.resolved_at else None,
+        admin_note=req.admin_note,
+    )
 
 
 @router.get("/me", response_model=Me)
@@ -64,6 +81,7 @@ def me(user: User = Depends(current_user), db: Session = Depends(get_db)):
         unlimited=data["unlimited"],
         max_devices=plan.max_devices if plan else None,
         devices_used=devices_used or 0,
+        pending_purchase=purchase_out(pending) if (pending := pending_for(db, user)) else None,
     )
 
 

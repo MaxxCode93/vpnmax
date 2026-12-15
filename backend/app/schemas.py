@@ -11,6 +11,24 @@ class TokenPair(BaseModel):
     refresh: str
 
 
+class PurchaseIn(BaseModel):
+    plan_id: int
+    # Cómo prefiere que le escriban (teléfono, Telegram…). Opcional: por defecto se responde al correo.
+    contact: str | None = Field(default=None, max_length=120)
+    note: str | None = Field(default=None, max_length=300)
+
+
+class PurchaseOut(BaseModel):
+    id: int
+    plan_id: int
+    plan: str
+    price_cup: int
+    status: str  # pending | approved | rejected | cancelled
+    created_at: str
+    resolved_at: str | None = None
+    admin_note: str | None = None
+
+
 class Me(BaseModel):
     id: int
     email: str
@@ -23,6 +41,8 @@ class Me(BaseModel):
     max_devices: int | None = None
     # Dispositivos activos (no revocados) de la cuenta: es lo que cuenta contra max_devices.
     devices_used: int | None = None
+    # Solicitud de compra en espera de un admin (la app muestra "pendiente de aprobación").
+    pending_purchase: PurchaseOut | None = None
 
 
 class PlanOut(BaseModel):

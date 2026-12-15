@@ -75,3 +75,38 @@ class Device(Base):
     revoked_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
 
     user: Mapped[User] = relationship(back_populates="devices")
+
+
+class PurchaseRequest(Base):
+    """Solicitud de compra hecha desde la app; un admin la aprueba o rechaza a mano."""
+
+    __tablename__ = "purchase_requests"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id"), index=True)
+    plan_id: Mapped[int] = mapped_column(ForeignKey("plans.id"))
+    # Copia del plan al pedir: si luego cambian el precio, la solicitud no se altera.
+    plan_name: Mapped[str] = mapped_column(String(80))
+    price_cup: Mapped[int] = mapped_column(Integer, default=0)
+    status: Mapped[str] = mapped_column(String(12), default="pending", index=True)
+    contact: Mapped[str | None] = mapped_column(String(120), nullable=True)
+    user_note: Mapped[str | None] = mapped_column(String(300), nullable=True)
+    admin_note: Mapped[str | None] = mapped_column(String(300), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow, index=True)
+    resolved_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    resolved_by: Mapped[str | None] = mapped_column(String(60), nullable=True)
+
+    user: Mapped[User] = relationship()
+
+
+class AuditLog(Base):
+    """Registro de lo que se hace desde el panel (quién, qué y sobre quién)."""
+
+    __tablename__ = "audit_log"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow, index=True)
+    actor: Mapped[str] = mapped_column(String(60))
+    action: Mapped[str] = mapped_column(String(40))
+    target: Mapped[str] = mapped_column(String(190), default="")
+    detail: Mapped[str] = mapped_column(String(400), default="")
