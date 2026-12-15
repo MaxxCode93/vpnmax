@@ -238,7 +238,8 @@ class ApiClient(private val tokenStore: TokenStore) {
             .build()
 
         call(request).use { r ->
-            val text = r.body?.string().orEmpty()
+            // En OkHttp 5 el body de la respuesta ya es no nulo.
+            val text = r.body.string()
             when {
                 r.isSuccessful -> {
                     val parsed = JSONObject(text)
@@ -284,8 +285,8 @@ class ApiClient(private val tokenStore: TokenStore) {
     private fun call(request: Request): Response = client.newCall(request).execute()
 
     private fun readBody(response: Response): String? = response.use { r ->
-        val text = r.body?.string()
-        if (!r.isSuccessful) throw ApiException(r.code, text.orEmpty())
+        val text = r.body.string()
+        if (!r.isSuccessful) throw ApiException(r.code, text)
         text
     }
 

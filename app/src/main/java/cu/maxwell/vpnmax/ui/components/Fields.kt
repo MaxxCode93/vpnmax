@@ -13,15 +13,23 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicSecureTextField
 import androidx.compose.foundation.text.BasicTextField
-import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.text.input.KeyboardActionHandler
+import androidx.compose.foundation.text.input.TextFieldLineLimits
+import androidx.compose.foundation.text.input.TextObfuscationMode
+import androidx.compose.foundation.text.input.rememberTextFieldState
+import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -32,8 +40,6 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.ui.text.input.PasswordVisualTransformation
-import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -63,6 +69,31 @@ fun VmField(
     )
     val shape = RoundedCornerShape(16.dp)
 
+    // Estado interno del campo (API de estado de Compose), sincronizado en los dos
+    // sentidos con `value` / `onValueChange` para que los llamadores no cambien.
+    val state = rememberTextFieldState(value)
+    val latestValue by rememberUpdatedState(value)
+
+    // Del campo hacia fuera: cada cambio de texto avisa al llamador.
+    LaunchedEffect(state) {
+        snapshotFlow { state.text.toString() }.collect { text ->
+            if (text != latestValue) onValueChange(text)
+        }
+    }
+    // De fuera hacia dentro: si el llamador filtra o recorta el texto (trim, take),
+    // el campo refleja ese valor.
+    LaunchedEffect(value) {
+        if (state.text.toString() != value) state.setTextAndPlaceCursorAtEnd(value)
+    }
+
+    val textStyle = TextStyle(color = VpnMaxColors.Text, fontSize = 16.sp)
+    val cursorBrush = SolidColor(VpnMaxColors.Signal)
+    val keyboardHandler = KeyboardActionHandler { onImeAction() }
+    val keyboardOptions = KeyboardOptions(keyboardType = keyboardType, imeAction = imeAction)
+    val fieldModifier = Modifier
+        .fillMaxWidth()
+        .onFocusChanged { focused = it.isFocused }
+
     Column(modifier) {
         Text(
             text = label.uppercase(),
@@ -86,26 +117,31 @@ fun VmField(
                 if (value.isEmpty()) {
                     Text(text = placeholder, color = VpnMaxColors.Faint, fontSize = 16.sp)
                 }
-                BasicTextField(
-                    value = value,
-                    onValueChange = onValueChange,
-                    singleLine = true,
-                    textStyle = TextStyle(color = VpnMaxColors.Text, fontSize = 16.sp),
-                    cursorBrush = SolidColor(VpnMaxColors.Signal),
-                    visualTransformation = if (isPassword && !revealed) {
-                        PasswordVisualTransformation()
-                    } else {
-                        VisualTransformation.None
-                    },
-                    keyboardOptions = KeyboardOptions(keyboardType = keyboardType, imeAction = imeAction),
-                    keyboardActions = KeyboardActions(
-                        onNext = { onImeAction() },
-                        onDone = { onImeAction() },
-                    ),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .onFocusChanged { focused = it.isFocused },
-                )
+                if (isPassword) {
+                    BasicSecureTextField(
+                        state = state,
+                        textStyle = textStyle,
+                        cursorBrush = cursorBrush,
+                        keyboardOptions = keyboardOptions,
+                        onKeyboardAction = keyboardHandler,
+                        textObfuscationMode = if (revealed) {
+                            TextObfuscationMode.Visible
+                        } else {
+                            TextObfuscationMode.Hidden
+                        },
+                        modifier = fieldModifier,
+                    )
+                } else {
+                    BasicTextField(
+                        state = state,
+                        textStyle = textStyle,
+                        cursorBrush = cursorBrush,
+                        keyboardOptions = keyboardOptions,
+                        onKeyboardAction = keyboardHandler,
+                        lineLimits = TextFieldLineLimits.SingleLine,
+                        modifier = fieldModifier,
+                    )
+                }
             }
             if (onToggleReveal != null) {
                 Text(
