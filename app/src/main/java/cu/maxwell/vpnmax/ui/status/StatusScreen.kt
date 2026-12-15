@@ -137,7 +137,7 @@ fun StatusScreen(api: ApiClient, tokenStore: TokenStore, onLogout: () -> Unit) {
                 when (result?.status) {
                     "approved" -> notice = Notice("¡Tu plan ya está activo!", Tone.Ok)
                     "rejected" -> notice = Notice(
-                        "Solicitud rechazada" + (result?.adminNote?.let { ": $it" } ?: "."),
+                        "Solicitud rechazada" + (result.adminNote?.let { ": $it" } ?: "."),
                         Tone.Warn,
                     )
                 }
@@ -453,7 +453,9 @@ fun StatusScreen(api: ApiClient, tokenStore: TokenStore, onLogout: () -> Unit) {
             TopBar(initial = initial, link = link) { showAccount = true }
             Spacer(Modifier.height(8.dp))
 
-            if (plansMode && ready0 != null) {
+            // El orden importa: `ready0 != null` primero permite el smart cast y
+            // evita la condición redundante (plansMode ya implica que no es null).
+            if (ready0 != null && plansMode) {
                 // ------------------------------------------------ comprar plan
                 Crossfade(
                     targetState = pending?.id,

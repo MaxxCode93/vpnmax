@@ -58,10 +58,13 @@ object UserMessages {
 
     /** Compra de planes. */
     fun forPurchase(exc: Throwable): String = Redact.ip(
-        when ((exc as? ApiException)?.status) {
-            404 -> "Ese plan ya no está disponible. Elige otro."
-            409 -> (exc as? ApiException)?.detail ?: "Ya tienes una solicitud pendiente."
-            else -> forApi(exc)
+        when (val api = exc as? ApiException) {
+            null -> forApi(exc)
+            else -> when (api.status) {
+                404 -> "Ese plan ya no está disponible. Elige otro."
+                409 -> api.detail ?: "Ya tienes una solicitud pendiente."
+                else -> forApi(exc)
+            }
         },
     )
 
