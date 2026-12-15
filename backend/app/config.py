@@ -24,6 +24,18 @@ class Settings(BaseSettings):
     admin_password_hash: str = ""
     admin_password_file: str = "/opt/vpnmax/admin.hash"
 
+    # Correo saliente (el servidor de correo del VPS). Sin smtp_host no se envía nada.
+    smtp_host: str = ""
+    smtp_port: int = 25
+    smtp_security: str = "none"  # none | starttls | ssl  (con TLS se verifica el certificado)
+    smtp_user: str = ""
+    smtp_password: str = ""
+    mail_from: str = "VPN Max <no-reply@vpnmax.com>"
+    # A quién avisar cuando llega una solicitud de compra nueva.
+    admin_notify_email: str = ""
+    # Contacto que se muestra al usuario en el correo de aprobación/rechazo.
+    support_email: str = ""
+
 
 
 @lru_cache

@@ -3,7 +3,7 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI
 
 from .db import Base, engine
-from .routers import account, auth, connection
+from .routers import account, auth, connection, purchases
 from .admin_web import router as admin_router
 
 
@@ -18,6 +18,7 @@ app = FastAPI(title="VPN Max API", version="0.1.0", lifespan=lifespan)
 app.include_router(auth.router)
 app.include_router(account.router)
 app.include_router(connection.router)
+app.include_router(purchases.router)
 app.include_router(admin_router)
 
 
