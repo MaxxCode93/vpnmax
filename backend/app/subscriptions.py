@@ -89,8 +89,8 @@ def cut(db: Session, user: User) -> Subscription | None:
 
 def summary(sub: Subscription | None) -> dict:
     if sub is None:
-        return {"plan": None, "used_gb": None, "remaining_gb": None, "expires_at": None,
-                "unlimited": False}
+        return {"plan": None, "used_gb": None, "remaining_gb": None, "traffic_gb": None,
+                "expires_at": None, "unlimited": False}
     return {
         "used_gb": round(sub.traffic_used_bytes / 1024**3, 3),
         "remaining_gb": None if sub.unlimited else round(sub.remaining_bytes / 1024**3, 3),

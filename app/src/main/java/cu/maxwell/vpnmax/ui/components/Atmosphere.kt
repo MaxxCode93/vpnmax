@@ -21,18 +21,25 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.PointMode
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.unit.dp
 import cu.maxwell.vpnmax.ui.theme.VpnMaxColors
 
 /**
- * Fondo de la app: tinta casi negra, rejilla de puntos y un halo de color
- * detrás del botón principal que cambia con el estado del túnel.
+ * Fondo de la app: tinta casi negra, rejilla de puntos, anillos de sonar
+ * concéntricos y un halo de color detrás del botón principal que cambia con el
+ * estado del túnel.
  *
- * La rejilla es un Canvas estático (se dibuja una vez); solo el halo se
- * redibuja al animar el color. Cero imágenes, cero dependencias.
+ * Todo es Canvas estático salvo el halo, que solo se redibuja al animar el
+ * color. Cero imágenes, cero dependencias.
  */
 @Composable
-fun InkBackground(glow: Color, modifier: Modifier = Modifier) {
+fun InkBackground(
+    glow: Color,
+    modifier: Modifier = Modifier,
+    /** Altura relativa (0..1) del centro del sonar. */
+    focusY: Float = 0.31f,
+) {
     val tint by animateColorAsState(
         targetValue = glow,
         animationSpec = tween(900),
@@ -57,14 +64,25 @@ fun InkBackground(glow: Color, modifier: Modifier = Modifier) {
             drawPoints(
                 points = points,
                 pointMode = PointMode.Points,
-                color = VpnMaxColors.Line.copy(alpha = 0.7f),
+                color = VpnMaxColors.Line.copy(alpha = 0.55f),
                 strokeWidth = 1.6.dp.toPx(),
                 cap = StrokeCap.Round,
             )
+
+            // Anillos de sonar: la "carta de navegación" sobre la que late el ping.
+            val center = Offset(size.width / 2f, size.height * focusY)
+            for (k in 1..4) {
+                drawCircle(
+                    color = VpnMaxColors.Line.copy(alpha = 0.34f - k * 0.05f),
+                    radius = size.width * (0.22f + 0.2f * k),
+                    center = center,
+                    style = Stroke(width = 1.dp.toPx()),
+                )
+            }
         }
 
         Canvas(Modifier.fillMaxSize()) {
-            val center = Offset(size.width / 2f, size.height * 0.31f)
+            val center = Offset(size.width / 2f, size.height * focusY)
             val radius = size.width * 0.95f
             drawCircle(
                 brush = Brush.radialGradient(
@@ -91,6 +109,7 @@ fun InkBackground(glow: Color, modifier: Modifier = Modifier) {
 fun Panel(
     modifier: Modifier = Modifier,
     contentPadding: PaddingValues = PaddingValues(horizontal = 20.dp, vertical = 18.dp),
+    borderColor: Color = VpnMaxColors.Line,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val shape = RoundedCornerShape(24.dp)
@@ -98,7 +117,7 @@ fun Panel(
         modifier = modifier
             .clip(shape)
             .background(VpnMaxColors.Panel.copy(alpha = 0.94f), shape)
-            .border(1.dp, VpnMaxColors.Line, shape)
+            .border(1.dp, borderColor, shape)
             .padding(contentPadding),
         content = content,
     )

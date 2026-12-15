@@ -1,13 +1,20 @@
 package cu.maxwell.vpnmax.core.network
 
+import android.os.Handler
+import android.os.Looper
 import cu.maxwell.vpnmax.BuildConfig
 import cu.maxwell.vpnmax.core.crypto.TokenStore
+import java.time.ZonedDateTime
+import java.time.format.DateTimeFormatter
+import java.util.Base64
 import java.util.concurrent.TimeUnit
 import okhttp3.CertificatePinner
+import okhttp3.Interceptor
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
+import okhttp3.Response
 import org.json.JSONObject
 
 /**
@@ -18,10 +25,24 @@ import org.json.JSONObject
  * (res/raw/api_cert.pem) además del almacén del sistema. Encima va un
  * `CertificatePinner` con la clave pública del servidor: si alguien presenta
  * otro certificado, OkHttp corta antes de enviar nada.
+ *
+ * Sesión: el token de acceso dura poco (60 min en el backend). El cliente lo
+ * renueva solo con el refresh token —antes de que venza y, si aun así el
+ * servidor responde 401, una vez más— y únicamente cierra la sesión cuando el
+ * servidor rechaza el refresh token. Un fallo de red nunca cierra la sesión.
  */
 class ApiClient(private val tokenStore: TokenStore) {
 
+    /** Se invoca en el hilo principal cuando el servidor rechazó la sesión de forma definitiva. */
+    @Volatile
+    var onSessionExpired: (() -> Unit)? = null
+
     private val json = "application/json".toMediaType()
+    private val refreshLock = Any()
+
+    /** Servidor − dispositivo, en ms. Se aprende de la cabecera `Date` de cada respuesta. */
+    @Volatile
+    private var clockOffsetMs: Long = 0L
 
     private val client = OkHttpClient.Builder()
         .certificatePinner(
@@ -30,44 +51,20 @@ class ApiClient(private val tokenStore: TokenStore) {
                 .add(TlsPinning.API_HOST, "sha256/${TlsPinning.API_SPKI_SHA256}")
                 .build(),
         )
+        .addInterceptor(
+            Interceptor { chain ->
+                val response = chain.proceed(chain.request())
+                response.header("Date")?.let { learnClock(it) }
+                response
+            },
+        )
         .connectTimeout(15, TimeUnit.SECONDS)
         .readTimeout(20, TimeUnit.SECONDS)
         .retryOnConnectionFailure(false)
         .build()
 
-    fun postRaw(path: String, body: String, token: String? = null): String? {
-        val builder = Request.Builder()
-            .url(BuildConfig.API_BASE_URL + path)
-            .post(body.toRequestBody(json))
-
-        if (token != null) {
-            builder.header("Authorization", "Bearer $token")
-        }
-
-        client.newCall(builder.build()).execute().use { response ->
-            if (!response.isSuccessful) {
-                throw ApiException(response.code, response.body?.string().orEmpty())
-            }
-            return response.body?.string()
-        }
-    }
-
-    fun getRaw(path: String, token: String? = null): String? {
-        val builder = Request.Builder()
-            .url(BuildConfig.API_BASE_URL + path)
-            .get()
-
-        if (token != null) {
-            builder.header("Authorization", "Bearer $token")
-        }
-
-        client.newCall(builder.build()).execute().use { response ->
-            if (!response.isSuccessful) {
-                throw ApiException(response.code, response.body?.string().orEmpty())
-            }
-            return response.body?.string()
-        }
-    }
+    /** Hora actual según el servidor: los vencimientos no dependen del reloj del teléfono. */
+    fun serverNowMillis(): Long = System.currentTimeMillis() + clockOffsetMs
 
     /** POST /auth/login. Guarda solo los tokens; la contraseña no se persiste. */
     fun login(email: String, password: String): Session {
@@ -75,15 +72,18 @@ class ApiClient(private val tokenStore: TokenStore) {
             .put("email", email)
             .put("password", password)
             .toString()
-        val body = postRaw("/auth/login", payload) ?: throw ApiException(0, "Respuesta vacía del servidor")
+        val request = Request.Builder()
+            .url(BuildConfig.API_BASE_URL + "/auth/login")
+            .post(payload.toRequestBody(json))
+            .build()
+        val body = readBody(call(request)) ?: throw ApiException(0, "")
         val parsed = JSONObject(body)
         return Session(parsed.getString("access"), parsed.getString("refresh"))
     }
 
-    /** GET /me: correo, plan y caducidad de la suscripción. */
+    /** GET /me: correo, plan, consumo, vencimiento y dispositivos. */
     fun me(): Account {
-        val token = tokenStore.access() ?: throw ApiException(401, "Sin sesión")
-        val body = getRaw("/me", token) ?: throw ApiException(0, "Respuesta vacía del servidor")
+        val body = authed { token -> get("/me", token) } ?: throw ApiException(0, "")
         val parsed = JSONObject(body)
         return Account(
             email = parsed.optString("email"),
@@ -94,27 +94,143 @@ class ApiClient(private val tokenStore: TokenStore) {
             remainingGb = if (parsed.isNull("remaining_gb")) null else parsed.optDouble("remaining_gb"),
             unlimited = parsed.optBoolean("unlimited", false),
             maxDevices = if (parsed.isNull("max_devices")) null else parsed.optInt("max_devices"),
+            // Ausente en backends anteriores: la interfaz lo tolera.
+            devicesUsed = if (parsed.isNull("devices_used")) null else parsed.optInt("devices_used"),
         )
     }
 
-    /** GET /connection/profile: devuelve el .ovpn ya personalizado. */
-    fun profile(device: String = "android"): String {
-        val token = tokenStore.access() ?: throw ApiException(401, "Sin sesión")
-        return getRaw("/connection/profile?device=$device", token)
-            ?: throw ApiException(0, "Respuesta vacía del servidor")
-    }
-
     /** GET /connection/amneziawg: config del túnel para ESTE dispositivo. */
-    fun amneziawgConfig(device: String = "android"): String {
-        val token = tokenStore.access() ?: throw ApiException(401, "Sin sesión")
-        return getRaw("/connection/amneziawg?device=$device", token)
-            ?: throw ApiException(0, "Respuesta vacía del servidor")
-    }
+    fun amneziawgConfig(device: String = "android"): String =
+        authed { token -> get("/connection/amneziawg?device=$device", token) }
+            ?: throw ApiException(0, "")
 
     fun accessToken(): String? = tokenStore.access()
 
+    // ------------------------------------------------------------ sesión
+
+    /** Ejecuta una petición autenticada, renovando el token si hace falta. */
+    private fun authed(build: (token: String) -> Request): String? {
+        var token = freshAccess()
+        var response = call(build(token))
+        if (response.code == 401) {
+            response.close()
+            token = renew(token) ?: throw sessionGone()
+            response = call(build(token))
+            if (response.code == 401) {
+                // Con un token recién emitido sigue rechazado: la cuenta ya no es válida.
+                response.close()
+                expire()
+                throw sessionGone()
+            }
+        }
+        return readBody(response)
+    }
+
+    /** Devuelve un token de acceso vigente; lo renueva por adelantado si le queda poco. */
+    private fun freshAccess(): String {
+        val access = tokenStore.access() ?: throw sessionGone()
+        if (!expiresWithin(access, PROACTIVE_RENEW_SECONDS)) return access
+
+        val renewed: String? = try {
+            renew(access)
+        } catch (e: Exception) {
+            // Fallo transitorio (sin red, 5xx): si el token aún sirve se usa; si no, se informa.
+            if (expiresWithin(access, 0)) throw e
+            return access
+        }
+        return renewed ?: throw sessionGone()
+    }
+
+    /**
+     * Canjea el refresh token por un par nuevo.
+     * - Devuelve el token nuevo, o `null` si el servidor rechazó la sesión (ya se limpió y avisó).
+     * - Lanza si fue un fallo transitorio, para NO cerrar la sesión por falta de red.
+     */
+    private fun renew(stale: String): String? = synchronized(refreshLock) {
+        // Si otro hilo ya renovó mientras esperábamos el candado, se reutiliza su token.
+        val current = tokenStore.access()
+        if (current != null && current != stale) return@synchronized current
+
+        val refresh = tokenStore.refresh()
+        if (refresh == null) {
+            expire()
+            return@synchronized null
+        }
+
+        val request = Request.Builder()
+            .url(BuildConfig.API_BASE_URL + "/auth/refresh")
+            .post("{}".toRequestBody(json))
+            .header("Authorization", "Bearer $refresh")
+            .build()
+
+        call(request).use { r ->
+            val text = r.body?.string().orEmpty()
+            when {
+                r.isSuccessful -> {
+                    val parsed = JSONObject(text)
+                    val access = parsed.getString("access")
+                    tokenStore.save(access, parsed.getString("refresh"))
+                    access
+                }
+                r.code == 401 || r.code == 403 -> {
+                    expire()
+                    null
+                }
+                else -> throw ApiException(r.code, text)
+            }
+        }
+    }
+
+    /** Sesión terminada de verdad: se borran los tokens y se avisa a la interfaz. */
+    private fun expire() {
+        tokenStore.clear()
+        Handler(Looper.getMainLooper()).post { onSessionExpired?.invoke() }
+    }
+
+    private fun sessionGone() = ApiException(401, """{"detail":"Sesión caducada"}""")
+
+    /** ¿El JWT vence dentro de `seconds`? Usa la hora del servidor, no la del teléfono. */
+    private fun expiresWithin(jwt: String, seconds: Long): Boolean {
+        val exp = runCatching {
+            val payload = Base64.getUrlDecoder().decode(jwt.split('.')[1])
+            JSONObject(String(payload, Charsets.UTF_8)).getLong("exp")
+        }.getOrNull() ?: return false
+        return exp - serverNowMillis() / 1000 <= seconds
+    }
+
+    // ------------------------------------------------------------ http
+
+    private fun get(path: String, token: String): Request =
+        Request.Builder()
+            .url(BuildConfig.API_BASE_URL + path)
+            .get()
+            .header("Authorization", "Bearer $token")
+            .build()
+
+    private fun call(request: Request): Response = client.newCall(request).execute()
+
+    private fun readBody(response: Response): String? = response.use { r ->
+        val text = r.body?.string()
+        if (!r.isSuccessful) throw ApiException(r.code, text.orEmpty())
+        text
+    }
+
+    private fun learnClock(dateHeader: String) {
+        val server = runCatching {
+            ZonedDateTime.parse(dateHeader, DateTimeFormatter.RFC_1123_DATE_TIME)
+                .toInstant()
+                .toEpochMilli()
+        }.getOrNull() ?: return
+        clockOffsetMs = server - System.currentTimeMillis()
+    }
+
     private fun textOrNull(json: JSONObject, key: String): String? =
         if (json.isNull(key)) null else json.optString(key).ifEmpty { null }
+
+    private companion object {
+        /** Se renueva el token cuando le quedan menos de 2 minutos. */
+        const val PROACTIVE_RENEW_SECONDS = 120L
+    }
 }
 
 data class Session(val access: String, val refresh: String)
@@ -128,6 +244,16 @@ data class Account(
     val remainingGb: Double?,
     val unlimited: Boolean = false,
     val maxDevices: Int? = null,
+    val devicesUsed: Int? = null,
 )
 
-class ApiException(val status: Int, val body: String) : Exception("HTTP $status: $body")
+/**
+ * Error HTTP de la API. El mensaje NO incluye el cuerpo de la respuesta (podría
+ * traer datos técnicos); para mostrar algo al usuario se usa [UserMessages].
+ */
+class ApiException(val status: Int, val body: String) : Exception("HTTP $status") {
+    /** Texto `detail` del backend cuando viene como cadena. */
+    val detail: String? = runCatching { JSONObject(body).opt("detail") as? String }
+        .getOrNull()
+        ?.takeIf { it.isNotBlank() }
+}

@@ -44,9 +44,9 @@ plan activo. Cuando vence o se agota la cuota, el sincronizador **retira el peer
 | POST | `/auth/register` | público | crea la cuenta y devuelve tokens |
 | POST | `/auth/login` | público | login (argon2id) · 429 tras 5 fallos en 10 min |
 | POST | `/auth/refresh` | token | renueva el par de tokens |
-| GET | `/me` | token | correo, plan, caducidad, GB usados/restantes, `unlimited` |
+| GET | `/me` | token | correo, plan, caducidad (UTC con `Z`), GB usados/restantes, `devices_used`, `unlimited` (solo access token) |
 | GET | `/plans` | público | catálogo con precios en CUP |
-| GET | `/connection/profile` | token | perfil OpenVPN (respaldo de escritorio) |
+| GET | `/connection/profile` | token | perfil OpenVPN (respaldo de escritorio; la app ya no lo ofrece) |
 | GET | `/connection/amneziawg` | token | **config del túnel de este dispositivo** (claves + IP fija) |
 | POST | `/connection/authenticate` | interno | valida usuario/clave para OpenVPN |
 | POST | `/connection/usage` | interno | suma el consumo de una sesión |

@@ -2,11 +2,11 @@ from datetime import datetime
 
 from fastapi import APIRouter, Depends, HTTPException
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from ..db import get_db
-from ..models import Plan, User
+from ..models import Device, Plan, User
 from ..schemas import Me, PlanOut
 from ..security import decode_token
 from ..subscriptions import active_subscription, summary
@@ -25,6 +25,9 @@ def current_user(
         claims = decode_token(credentials.credentials)
     except Exception:
         raise HTTPException(status_code=401, detail="Token inválido")
+    # Un refresh token (30 días) no debe valer como token de acceso.
+    if claims.get("typ") != "access":
+        raise HTTPException(status_code=401, detail="Token inválido")
 
     user = db.get(User, int(claims["sub"]))
     if user is None:
@@ -38,16 +41,29 @@ def me(user: User = Depends(current_user), db: Session = Depends(get_db)):
     plan = db.get(Plan, sub.plan_id) if sub else None
     data = summary(sub)
 
+    devices_used = db.scalar(
+        select(func.count()).select_from(Device).where(
+            Device.user_id == user.id, Device.revoked_at.is_(None)
+        )
+    )
+
+    # Las fechas se guardan en UTC "ingenuo": se declara la zona para que el
+    # cliente no las interprete en su hora local.
+    expires_at = data["expires_at"]
+    if expires_at is not None:
+        expires_at += "Z"
+
     return Me(
         id=user.id,
         email=user.email,
         plan=plan.name if plan else None,
-        expires_at=data["expires_at"],
+        expires_at=expires_at,
         traffic_gb=data["traffic_gb"],
         used_gb=data["used_gb"],
         remaining_gb=data["remaining_gb"],
         unlimited=data["unlimited"],
         max_devices=plan.max_devices if plan else None,
+        devices_used=devices_used or 0,
     )
 
 
