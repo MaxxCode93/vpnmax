@@ -42,6 +42,19 @@ else
     USE_PREINSTALLED_GO := 0
 endif
 
+# GNU make ignora las asignaciones normales sobre variables que llegan por la
+# línea de comandos (CMake invoca make con CC=...), así que el `export CC` de
+# arriba no surtía efecto en Unix y Go llamaba a clang sin --target/--sysroot
+# (el enlazado fallaba con 'unable to find library -llog'). `override` fuerza
+# la asignación. En Windows se mantiene el comportamiento actual.
+ifeq ($(IS_WINDOWS),0)
+ifeq ($(ANDROID_ARCH_NAME),arm)
+    override export CC := $(CC) $(CLANG_FLAGS) -mthumb
+else
+    override export CC := $(CC) $(CLANG_FLAGS)
+endif
+endif
+
 GO_VERSION := 1.24.2
 GO_TARBALL := go$(GO_VERSION).$(GO_PLATFORM).tar.gz
 GO_HASH_darwin-amd64 := 238d9c065d09ff6af229d2e3b8b5e85e688318d69f4006fb85a96e41c216ea83
