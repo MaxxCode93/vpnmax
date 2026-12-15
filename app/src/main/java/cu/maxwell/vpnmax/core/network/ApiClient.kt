@@ -15,6 +15,7 @@ import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
 import okhttp3.Response
+import org.json.JSONArray
 import org.json.JSONObject
 
 /**
@@ -81,6 +82,78 @@ class ApiClient(private val tokenStore: TokenStore) {
         return Session(parsed.getString("access"), parsed.getString("refresh"))
     }
 
+    /** POST /auth/register: crea la cuenta y deja la sesión iniciada (mismo par de tokens que el login). */
+    fun register(email: String, password: String): Session {
+        val payload = JSONObject().put("email", email).put("password", password).toString()
+        val request = Request.Builder()
+            .url(BuildConfig.API_BASE_URL + "/auth/register")
+            .post(payload.toRequestBody(json))
+            .build()
+        val body = readBody(call(request)) ?: throw ApiException(0, "")
+        val parsed = JSONObject(body)
+        return Session(parsed.getString("access"), parsed.getString("refresh"))
+    }
+
+    /** GET /plans: catálogo visible (público, no requiere sesión). */
+    fun plans(): List<Plan> {
+        val request = Request.Builder().url(BuildConfig.API_BASE_URL + "/plans").get().build()
+        val body = readBody(call(request)) ?: throw ApiException(0, "")
+        val array = JSONArray(body)
+        return (0 until array.length()).map { i ->
+            val o = array.getJSONObject(i)
+            Plan(
+                id = o.getInt("id"),
+                name = o.getString("name"),
+                days = o.getInt("days"),
+                trafficGb = o.getInt("traffic_gb"),
+                maxDevices = o.getInt("max_devices"),
+                priceCup = o.getInt("price_cup"),
+            )
+        }.sortedBy { it.priceCup }
+    }
+
+    /** POST /purchases: pide un plan; un admin lo aprobará a mano. */
+    fun requestPurchase(planId: Int, contact: String?): Purchase {
+        val payload = JSONObject().put("plan_id", planId)
+        if (!contact.isNullOrBlank()) payload.put("contact", contact.trim())
+        val body = authed { token ->
+            Request.Builder()
+                .url(BuildConfig.API_BASE_URL + "/purchases")
+                .post(payload.toString().toRequestBody(json))
+                .header("Authorization", "Bearer $token")
+                .build()
+        } ?: throw ApiException(0, "")
+        return parsePurchase(JSONObject(body))
+    }
+
+    /** DELETE /purchases/{id}: cancela una solicitud pendiente propia. */
+    fun cancelPurchase(id: Int) {
+        authed { token ->
+            Request.Builder()
+                .url(BuildConfig.API_BASE_URL + "/purchases/$id")
+                .delete()
+                .header("Authorization", "Bearer $token")
+                .build()
+        }
+    }
+
+    /** GET /purchases: últimas solicitudes (la más reciente primero). */
+    fun purchases(): List<Purchase> {
+        val body = authed { token -> get("/purchases", token) } ?: return emptyList()
+        val array = JSONArray(body)
+        return (0 until array.length()).map { parsePurchase(array.getJSONObject(it)) }
+    }
+
+    private fun parsePurchase(o: JSONObject) = Purchase(
+        id = o.getInt("id"),
+        planId = o.getInt("plan_id"),
+        plan = o.getString("plan"),
+        priceCup = o.getInt("price_cup"),
+        status = o.getString("status"),
+        createdAt = textOrNull(o, "created_at"),
+        adminNote = textOrNull(o, "admin_note"),
+    )
+
     /** GET /me: correo, plan, consumo, vencimiento y dispositivos. */
     fun me(): Account {
         val body = authed { token -> get("/me", token) } ?: throw ApiException(0, "")
@@ -96,6 +169,7 @@ class ApiClient(private val tokenStore: TokenStore) {
             maxDevices = if (parsed.isNull("max_devices")) null else parsed.optInt("max_devices"),
             // Ausente en backends anteriores: la interfaz lo tolera.
             devicesUsed = if (parsed.isNull("devices_used")) null else parsed.optInt("devices_used"),
+            pendingPurchase = parsed.optJSONObject("pending_purchase")?.let { parsePurchase(it) },
         )
     }
 
@@ -245,6 +319,29 @@ data class Account(
     val unlimited: Boolean = false,
     val maxDevices: Int? = null,
     val devicesUsed: Int? = null,
+    /** Solicitud de compra esperando a un administrador, si la hay. */
+    val pendingPurchase: Purchase? = null,
+)
+
+data class Plan(
+    val id: Int,
+    val name: String,
+    val days: Int,
+    /** 0 = sin límite de tráfico. */
+    val trafficGb: Int,
+    val maxDevices: Int,
+    val priceCup: Int,
+)
+
+/** `status`: pending, approved, rejected o cancelled. */
+data class Purchase(
+    val id: Int,
+    val planId: Int,
+    val plan: String,
+    val priceCup: Int,
+    val status: String,
+    val createdAt: String?,
+    val adminNote: String?,
 )
 
 /**

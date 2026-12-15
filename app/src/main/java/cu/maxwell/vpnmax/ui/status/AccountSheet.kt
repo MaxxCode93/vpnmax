@@ -46,6 +46,7 @@ fun AccountSheet(
     ping: PingSnapshot,
     tunnelPort: Int?,
     confirmLogout: Boolean,
+    onBuy: () -> Unit,
     onLogout: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -87,7 +88,7 @@ fun AccountSheet(
             ) {}
             .navigationBarsPadding()
             .padding(horizontal = 22.dp)
-            .padding(top = 12.dp, bottom = 20.dp),
+            .padding(top = 12.dp, bottom = 16.dp),
     ) {
         Box(
             modifier = Modifier
@@ -96,7 +97,7 @@ fun AccountSheet(
                 .clip(CircleShape)
                 .background(VpnMaxColors.Line),
         )
-        Spacer(Modifier.height(20.dp))
+        Spacer(Modifier.height(14.dp))
 
         Row(verticalAlignment = Alignment.CenterVertically) {
             Box(
@@ -141,7 +142,12 @@ fun AccountSheet(
             last = true,
         )
 
-        Spacer(Modifier.height(20.dp))
+        Spacer(Modifier.height(14.dp))
+        SignalButton(
+            text = if (ready?.hasPlan == true) "Renovar o recargar plan" else "Elegir un plan",
+            onClick = onBuy,
+        )
+        Spacer(Modifier.height(8.dp))
         SignalButton(
             text = if (confirmLogout) "Toca otra vez para cerrar sesión" else "Cerrar sesión",
             tone = ButtonTone.Coral,
@@ -161,7 +167,7 @@ private fun InfoRow(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(vertical = 13.dp),
+                .padding(vertical = 10.dp),
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically,
         ) {

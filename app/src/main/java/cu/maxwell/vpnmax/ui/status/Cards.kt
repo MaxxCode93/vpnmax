@@ -111,7 +111,7 @@ fun ServerPill(ping: PingSnapshot, modifier: Modifier = Modifier) {
     }
 }
 
-private fun shortPing(ping: PingSnapshot): String = when {
+internal fun shortPing(ping: PingSnapshot): String = when {
     ping.quality == PingQuality.Down ->
         if (ping.lastFailure == PingResult.NoNetwork) "sin red" else "sin respuesta"
     ping.typicalMs != null -> "${Format.ms(ping.typicalMs)} ms"
@@ -371,7 +371,7 @@ private fun DataReady(ui: AccountUi.Ready, nowMillis: Long, ageSeconds: Long, co
 }
 
 /** "1 de 1": dispositivos en uso frente al máximo del plan. */
-private fun devicesText(ui: AccountUi.Ready): String = when {
+internal fun devicesText(ui: AccountUi.Ready): String = when {
     ui.devicesUsed != null && ui.maxDevices != null -> "${ui.devicesUsed} de ${ui.maxDevices}"
     ui.maxDevices != null -> "máx. ${ui.maxDevices}"
     ui.devicesUsed != null -> "${ui.devicesUsed}"
