@@ -21,6 +21,8 @@ class Me(BaseModel):
     remaining_gb: float | None = None
     unlimited: bool = False
     max_devices: int | None = None
+    # Dispositivos activos (no revocados) de la cuenta: es lo que cuenta contra max_devices.
+    devices_used: int | None = None
 
 
 class PlanOut(BaseModel):

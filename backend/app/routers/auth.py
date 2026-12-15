@@ -55,6 +55,7 @@ def login(payload: Credentials, db: Session = Depends(get_db)):
 @router.post("/refresh", response_model=TokenPair)
 def refresh(
     credentials: HTTPAuthorizationCredentials | None = Depends(bearer),
+    db: Session = Depends(get_db),
 ):
     if credentials is None:
         raise HTTPException(status_code=401, detail="Falta el token de refresco")
@@ -65,5 +66,11 @@ def refresh(
     if claims.get("typ") != "refresh":
         raise HTTPException(status_code=401, detail="Se esperaba un token de refresco")
 
-    user_id = int(claims["sub"])
-    return TokenPair(access=create_token(user_id, "access"), refresh=create_token(user_id, "refresh"))
+    # La sesión se renueva sola mientras la cuenta exista y siga activa.
+    user = db.get(User, int(claims["sub"]))
+    if user is None:
+        raise HTTPException(status_code=401, detail="Usuario inexistente")
+    if not user.is_active:
+        raise HTTPException(status_code=403, detail="Cuenta suspendida")
+
+    return TokenPair(access=create_token(user.id, "access"), refresh=create_token(user.id, "refresh"))

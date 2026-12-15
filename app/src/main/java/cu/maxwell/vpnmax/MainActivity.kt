@@ -8,6 +8,7 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.tween
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -34,6 +35,12 @@ class MainActivity : ComponentActivity() {
             VpnMaxTheme {
                 // La sesión vive en EncryptedSharedPreferences: si hay token, no se vuelve a pedir contraseña.
                 var token by remember { mutableStateOf(tokenStore.access()) }
+
+                // Si el servidor rechaza definitivamente la sesión (refresh inválido), volvemos al login.
+                DisposableEffect(Unit) {
+                    api.onSessionExpired = { token = null }
+                    onDispose { api.onSessionExpired = null }
+                }
 
                 Crossfade(
                     targetState = token == null,

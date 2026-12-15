@@ -1,8 +1,10 @@
 package cu.maxwell.vpnmax.ui.components
 
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
@@ -17,6 +19,8 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -26,6 +30,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
@@ -39,12 +44,14 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.PathEffect
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.lerp
-import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
@@ -52,6 +59,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import cu.maxwell.vpnmax.ui.theme.VpnMaxColors
 import kotlin.math.cos
+import kotlin.math.max
 import kotlin.math.sin
 
 /** Estado visible del enlace: lo que el botón principal comunica. */
@@ -62,10 +70,11 @@ enum class LinkState { Off, Connecting, On }
  *
  * Apagado: marcas de dial grises y símbolo de power apagado.
  * Conectando: un barrido ámbar recorre el dial.
- * Conectado: dial lima encendido y ondas que se expanden desde el núcleo.
+ * Conectado: dial lima encendido y ondas lentas desde el núcleo.
  *
- * Solo se lee la animación que hace falta en cada estado, así que apagado
- * no consume frames.
+ * Sonar: cada medición real de ping al servidor lanza un anillo que se expande
+ * desde el núcleo, con el color de la calidad del enlace. Si el servidor no
+ * responde, no hay anillo: el silencio también es información.
  */
 @Composable
 fun PowerButton(
@@ -73,6 +82,9 @@ fun PowerButton(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
+    sonarTick: Int = 0,
+    sonarColor: Color = VpnMaxColors.Signal,
+    sonarActive: Boolean = false,
 ) {
     val accent by animateColorAsState(
         targetValue = when (state) {
@@ -107,6 +119,15 @@ fun PowerButton(
         animationSpec = infiniteRepeatable(tween(3200, easing = LinearEasing)),
         label = "power-wave",
     )
+
+    // Un anillo por cada ping real; 1f = animación terminada (nada que dibujar).
+    val sonar = remember { Animatable(1f) }
+    LaunchedEffect(sonarTick) {
+        if (sonarTick > 0 && sonarActive) {
+            sonar.snapTo(0f)
+            sonar.animateTo(1f, tween(2200, easing = LinearEasing))
+        }
+    }
 
     val interaction = remember { MutableInteractionSource() }
     val pressed by interaction.collectIsPressedAsState()
@@ -147,13 +168,26 @@ fun PowerButton(
         val tickMajorInner = half * 0.83f
         val tickCount = 72
 
-        // Ondas: nacen en el núcleo y mueren al llegar al dial.
+        // Sonar del ping: nace en el núcleo y se apaga al llegar al borde.
+        val sp = sonar.value
+        if (sp < 1f) {
+            val eased = 1f - (1f - sp) * (1f - sp)
+            val fade = 1f - sp
+            drawCircle(
+                color = sonarColor.copy(alpha = 0.6f * fade * fade),
+                radius = discR + (half - discR) * eased,
+                center = c,
+                style = Stroke(width = (3.2f - 2.2f * sp).dp.toPx()),
+            )
+        }
+
+        // Ondas lentas de "enlace vivo".
         if (state == LinkState.On) {
             for (k in 0..1) {
                 val p = (wave + k * 0.5f) % 1f
                 val r = discR + (half * 0.84f - discR) * p
                 drawCircle(
-                    color = accent.copy(alpha = (1f - p) * 0.30f),
+                    color = accent.copy(alpha = (1f - p) * 0.14f),
                     radius = r,
                     center = c,
                     style = Stroke(width = 1.5.dp.toPx()),
@@ -252,52 +286,221 @@ fun PowerButton(
 }
 
 /**
- * Barra de cuota segmentada. `remaining` es la parte que QUEDA (0..1):
- * los segmentos encendidos son los GB disponibles, como un indicador de carga.
+ * Anillo de datos: un dial de 54 marcas (el mismo lenguaje que el botón de
+ * encendido) en un arco de 270°. `fraction` es lo que QUEDA (0..1): las marcas
+ * encendidas son los datos disponibles, y se apagan de derecha a izquierda al
+ * gastar. En el centro va el contenido (cifra y unidad).
  */
 @Composable
-fun QuotaGauge(
-    remaining: Float,
+fun DataRing(
+    fraction: Float,
     color: Color,
     modifier: Modifier = Modifier,
-    segments: Int = 28,
+    diameter: Dp = 140.dp,
+    content: @Composable BoxScope.() -> Unit,
 ) {
     val animated by animateFloatAsState(
-        targetValue = remaining.coerceIn(0f, 1f),
-        animationSpec = tween(900, easing = FastOutSlowInEasing),
-        label = "quota",
+        targetValue = fraction.coerceIn(0f, 1f),
+        animationSpec = tween(1100, easing = FastOutSlowInEasing),
+        label = "ring-fraction",
     )
-    val tint by animateColorAsState(targetValue = color, animationSpec = tween(400), label = "quota-tint")
+    val tint by animateColorAsState(targetValue = color, animationSpec = tween(400), label = "ring-tint")
+
+    Box(modifier.size(diameter), contentAlignment = Alignment.Center) {
+        Canvas(Modifier.fillMaxSize()) {
+            val c = center
+            val half = this.size.minDimension / 2f
+            val ticks = 54
+            val startDeg = 135f
+            val sweepDeg = 270f
+            val outer = half * 0.98f
+            val innerMinor = half * 0.87f
+            val innerMajor = half * 0.80f
+            val lit = animated * ticks
+
+            for (i in 0 until ticks) {
+                val deg = startDeg + sweepDeg * i / (ticks - 1)
+                val rad = Math.toRadians(deg.toDouble())
+                val dx = cos(rad).toFloat()
+                val dy = sin(rad).toFloat()
+                val major = i % 9 == 0
+                val inner = if (major) innerMajor else innerMinor
+                val fill = (lit - i).coerceIn(0f, 1f)
+                drawLine(
+                    color = lerp(VpnMaxColors.Line, tint, fill),
+                    start = Offset(c.x + dx * inner, c.y + dy * inner),
+                    end = Offset(c.x + dx * outer, c.y + dy * outer),
+                    strokeWidth = (if (major) 2.6f else 1.8f).dp.toPx(),
+                    cap = StrokeCap.Round,
+                )
+            }
+
+            // Arco interior fino: pista + progreso con un resplandor suave.
+            val r = half * 0.68f
+            val topLeft = Offset(c.x - r, c.y - r)
+            val arcSize = Size(r * 2f, r * 2f)
+            drawArc(
+                color = VpnMaxColors.Line.copy(alpha = 0.45f),
+                startAngle = startDeg,
+                sweepAngle = sweepDeg,
+                useCenter = false,
+                topLeft = topLeft,
+                size = arcSize,
+                style = Stroke(width = 2.dp.toPx(), cap = StrokeCap.Round),
+            )
+            if (animated > 0.004f) {
+                drawArc(
+                    color = tint.copy(alpha = 0.14f),
+                    startAngle = startDeg,
+                    sweepAngle = sweepDeg * animated,
+                    useCenter = false,
+                    topLeft = topLeft,
+                    size = arcSize,
+                    style = Stroke(width = 10.dp.toPx(), cap = StrokeCap.Round),
+                )
+                drawArc(
+                    color = tint.copy(alpha = 0.9f),
+                    startAngle = startDeg,
+                    sweepAngle = sweepDeg * animated,
+                    useCenter = false,
+                    topLeft = topLeft,
+                    size = arcSize,
+                    style = Stroke(width = 3.dp.toPx(), cap = StrokeCap.Round),
+                )
+            }
+        }
+        content()
+    }
+}
+
+/**
+ * Gráfica de latencia: la línea de las últimas mediciones con relleno degradado,
+ * guías de referencia y marcas rojas al pie donde el servidor no respondió.
+ * `samples` va de más antigua a más reciente; `null` = sin respuesta.
+ */
+@Composable
+fun Sparkline(
+    samples: List<Double?>,
+    color: Color,
+    modifier: Modifier = Modifier,
+    slots: Int = 30,
+) {
+    val tint by animateColorAsState(targetValue = color, animationSpec = tween(400), label = "spark-tint")
 
     Canvas(
         modifier
             .fillMaxWidth()
-            .height(14.dp),
+            .height(72.dp),
     ) {
-        val gap = 3.dp.toPx()
-        val segW = (size.width - gap * (segments - 1)) / segments
-        val litSegments = animated * segments
-        val radius = CornerRadius(3.dp.toPx())
+        val data = samples.takeLast(slots)
+        val offset = slots - data.size
+        val stepX = size.width / (slots - 1).coerceAtLeast(1)
+        val top = 8.dp.toPx()
+        val bottomPad = 10.dp.toPx()
+        val plotH = size.height - top - bottomPad
+        val base = top + plotH
+        val peak = max(120.0, (data.filterNotNull().maxOrNull() ?: 0.0) * 1.2)
 
-        for (i in 0 until segments) {
-            val x = i * (segW + gap)
-            drawRoundRect(
+        fun px(index: Int): Float = (offset + index) * stepX
+        fun py(value: Double): Float = top + plotH * (1f - (value / peak).toFloat().coerceIn(0f, 1f))
+
+        // Guías.
+        val dash = PathEffect.dashPathEffect(floatArrayOf(4.dp.toPx(), 7.dp.toPx()))
+        for (g in 0..2) {
+            val gy = top + plotH * g / 2f
+            drawLine(
                 color = VpnMaxColors.Line.copy(alpha = 0.55f),
-                topLeft = Offset(x, 0f),
-                size = Size(segW, size.height),
-                cornerRadius = radius,
+                start = Offset(0f, gy),
+                end = Offset(size.width, gy),
+                strokeWidth = 1.dp.toPx(),
+                pathEffect = dash,
             )
-            val fill = (litSegments - i).coerceIn(0f, 1f)
-            if (fill > 0f) {
-                drawRoundRect(
-                    color = tint.copy(alpha = 0.35f + 0.65f * fill),
-                    topLeft = Offset(x, 0f),
-                    size = Size(segW, size.height),
-                    cornerRadius = radius,
+        }
+
+        // Tramos continuos de respuestas.
+        var i = 0
+        while (i < data.size) {
+            if (data[i] == null) {
+                i++
+                continue
+            }
+            var j = i
+            while (j + 1 < data.size && data[j + 1] != null) j++
+
+            if (j == i) {
+                drawCircle(tint, radius = 2.dp.toPx(), center = Offset(px(i), py(data[i]!!)))
+            } else {
+                val line = Path()
+                val fill = Path()
+                for (k in i..j) {
+                    val x = px(k)
+                    val y = py(data[k]!!)
+                    if (k == i) {
+                        line.moveTo(x, y)
+                        fill.moveTo(x, base)
+                        fill.lineTo(x, y)
+                    } else {
+                        line.lineTo(x, y)
+                        fill.lineTo(x, y)
+                    }
+                }
+                fill.lineTo(px(j), base)
+                fill.close()
+                drawPath(
+                    path = fill,
+                    brush = Brush.verticalGradient(
+                        colors = listOf(tint.copy(alpha = 0.30f), Color.Transparent),
+                        startY = top,
+                        endY = base,
+                    ),
+                )
+                drawPath(
+                    path = line,
+                    color = tint,
+                    style = Stroke(width = 2.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round),
+                )
+            }
+            i = j + 1
+        }
+
+        // Marcas de pérdida.
+        data.forEachIndexed { index, value ->
+            if (value == null) {
+                drawLine(
+                    color = VpnMaxColors.Coral,
+                    start = Offset(px(index), size.height - bottomPad + 2.dp.toPx()),
+                    end = Offset(px(index), size.height),
+                    strokeWidth = 2.dp.toPx(),
+                    cap = StrokeCap.Round,
                 )
             }
         }
+
+        // Último punto con halo.
+        val last = data.lastOrNull()
+        if (last != null) {
+            val center = Offset(px(data.lastIndex), py(last))
+            drawCircle(tint.copy(alpha = 0.25f), radius = 7.dp.toPx(), center = center)
+            drawCircle(tint, radius = 3.5.dp.toPx(), center = center)
+        }
     }
+}
+
+/** Bloque gris que respira mientras carga el contenido real. */
+@Composable
+fun Skeleton(modifier: Modifier = Modifier, shape: Shape = RoundedCornerShape(8.dp)) {
+    val transition = rememberInfiniteTransition(label = "skeleton")
+    val a by transition.animateFloat(
+        initialValue = 0.30f,
+        targetValue = 0.70f,
+        animationSpec = infiniteRepeatable(tween(900, easing = FastOutSlowInEasing), RepeatMode.Reverse),
+        label = "skeleton-alpha",
+    )
+    Box(
+        modifier
+            .clip(shape)
+            .background(VpnMaxColors.Line.copy(alpha = a)),
+    )
 }
 
 enum class ButtonTone { Signal, Coral, Ghost }
@@ -420,5 +623,18 @@ fun Chip(text: String, color: Color, modifier: Modifier = Modifier) {
             .background(color.copy(alpha = 0.12f))
             .border(1.dp, color.copy(alpha = 0.32f), shape)
             .padding(horizontal = 10.dp, vertical = 5.dp),
+    )
+}
+
+/** Punto de estado con halo suave. */
+@Composable
+fun StatusDot(color: Color, modifier: Modifier = Modifier, dotSize: Dp = 8.dp) {
+    val tint by animateColorAsState(targetValue = color, animationSpec = tween(400), label = "dot")
+    Box(
+        modifier
+            .size(dotSize)
+            .background(tint.copy(alpha = 0.22f), CircleShape)
+            .padding(dotSize / 4f)
+            .background(tint, CircleShape),
     )
 }
