@@ -6,6 +6,7 @@ import { Design } from '@/pages/Design'
 import { Home } from '@/pages/Home'
 import { Login } from '@/pages/Login'
 import { NotFound } from '@/pages/NotFound'
+import { Plans } from '@/pages/Plans'
 import { Register } from '@/pages/Register'
 
 export function App() {
@@ -15,6 +16,7 @@ export function App() {
         <Route index element={<Home />} />
         <Route path="entrar" element={<Login />} />
         <Route path="registro" element={<Register />} />
+        <Route path="planes" element={<Plans />} />
         <Route element={<RequireAuth />}>
           <Route path="cuenta" element={<Account />} />
         </Route>

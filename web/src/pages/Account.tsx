@@ -1,5 +1,6 @@
 import { useQuery } from '@tanstack/react-query'
-import { Button } from '@/components/ui/Button'
+import { Link } from 'react-router'
+import { Button, buttonClasses } from '@/components/ui/Button'
 import { Panel } from '@/components/ui/Panel'
 import { DevicesSection } from '@/features/account/DevicesSection'
 import { PendingPurchase } from '@/features/account/PendingPurchase'
@@ -41,6 +42,9 @@ export function Account() {
       {me.data && (
         <>
           <PlanSummary me={me.data} />
+          <Link to="/planes" className={buttonClasses('primary', 'lg')}>
+            {me.data.pending_purchase ? 'Ver mi solicitud' : 'Ver planes'}
+          </Link>
           {me.data.pending_purchase && <PendingPurchase purchase={me.data.pending_purchase} />}
           <DevicesSection max={me.data.max_devices} />
         </>

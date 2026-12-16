@@ -18,16 +18,21 @@ export function AppShell() {
             <Wordmark className="text-lg" />
           </Link>
 
-          {status === 'authed' && (
-            <Link to="/cuenta" className={buttonClasses('ghost')}>
-              Mi cuenta
+          <div className="flex items-center gap-2">
+            <Link to="/planes" className={buttonClasses('ghost')}>
+              Planes
             </Link>
-          )}
-          {status === 'anon' && (
-            <Link to="/entrar" className={buttonClasses('ghost')}>
-              Entrar
-            </Link>
-          )}
+            {status === 'authed' && (
+              <Link to="/cuenta" className={buttonClasses('ghost')}>
+                Mi cuenta
+              </Link>
+            )}
+            {status === 'anon' && (
+              <Link to="/entrar" className={buttonClasses('ghost')}>
+                Entrar
+              </Link>
+            )}
+          </div>
         </div>
       </header>
 

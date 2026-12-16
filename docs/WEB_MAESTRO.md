@@ -1,7 +1,7 @@
 # MAESTRO: Web VPN Max
 
 Documento vivo. **Cualquier IA o persona que retome el trabajo empieza aquí.**
-Última actualización: 2026-12-15, al cerrar W2.
+Última actualización: 2026-12-16, al entregar W3.
 
 ## 0. Cómo retomar (leer en este orden)
 
@@ -21,6 +21,7 @@ y al final el panel de administración como módulo de la misma web (solo para u
 
 ## 2. Reglas de trabajo
 
+- **Regla fija del dueño:** al terminar cualquier trabajo, subirlo a `main`.
 - Se trabaja por fases (`WEB_PLAN.md`). Al terminar cada una: actualizar este MD y entregar un zip.
 - **No se compila en el sandbox de la IA** (decisión WD5). Todo código se entrega sin verificar por compilador;
   lo verifica el CI de GitHub (`.github/workflows/web.yml`) y la persona en local. Hay que decirlo en la bitácora.
@@ -72,7 +73,7 @@ genera con el primer `npm install` y se commitea).
 | W0 Fundamentos | Verificada (2026-12-16) | `npm install` + lockfile commiteado; typecheck, lint, tests y build en verde |
 | W1 Auth | Verificada (2026-12-16) | B1 y B2 aplicados en `main` y en el VPS; flujo registro→sesión→recarga probado en Chromium contra `localhost:5173` y contra `https://vpnmax.rhasoft.tech` |
 | W2 Panel cliente | Verificada (2026-12-16); desplegada en `vpnmax.rhasoft.tech` | B3 aplicado; 31 tests; `/cuenta` comprobada contra la API real (cuenta nueva). Ver B3.1 |
-| W3 Planes y compra | Pendiente | |
+| W3 Planes y compra | Entregada (2026-12-16) | typecheck, lint, 33 tests y build en sandbox. Falta probar contra la API real y desplegar |
 | W4 Conexión y descargas | Pendiente | |
 | W5 Landing pública | Pendiente | |
 | W6 Hardening y despliegue | Pendiente | |
@@ -122,22 +123,11 @@ Leyenda: Pendiente, En curso, Entregada (sin verificar), Verificada (CI verde y 
 
 ## 6. Siguiente paso exacto
 
-**Cerrar W2 (lo hace la persona):**
+**Cerrar W3 (lo hace la persona):** desplegar la web y, con una cuenta real, solicitar un plan en `/planes`,
+cancelarlo, volver a pedirlo, aprobarlo en el panel y comprobar que `/cuenta` suma GB y días.
 
-1. Descomprimir `vpnmax-web-W2.zip` en la raíz del repo (acumulativo: incluye W0 y W1).
-2. Backend: aplicar el parche nuevo (los de W0 y W1 ya los tienes): `git apply parches/W2-backend-devices.patch`
-   y reiniciar el servicio. Comprobar: `curl -s https://api.rhasoft.tech/me/devices -H "Authorization: Bearer <access>"`
-   debe devolver una lista JSON.
-3. Web: `cd web && npm install && npm run typecheck && npm run lint && npm test && npm run build`.
-   (Si aún no lo hiciste: commitear `package-lock.json` y activar `cache: npm` en `web.yml`.)
-4. En el navegador, con una cuenta real, comprobar que `/cuenta` **coincide con la app**: plan, GB disponibles y usados,
-   fecha de vencimiento y número de dispositivos. Probar además con: una cuenta sin plan, una ilimitada y, si se puede,
-   una con compra pendiente.
-5. Si algo falla, pegar el error a la IA: se corrige como **W2.1** antes de empezar W3.
-
-**Después, W3 (planes y compra):** leer `backend/app/routers/purchases.py` y `backend/app/purchases.py`; cablear
-`GET /plans` y los endpoints de compra (crear, listar historial, cancelar); pantalla `/planes` con catálogo, solicitud,
-estado pendiente e historial. Recordar la regla de suscripciones: al comprar otro plan **se suman** GB y días.
+**Después, W4 (conexión y descargas):** antes de escribir, decidir qué modos ofrece la web (el backend ya tiene
+AmneziaWG, WireGuard e IKEv2) y leer `backend/app/routers/connection.py`.
 
 ## 7. Cambios al backend
 
@@ -176,6 +166,7 @@ API JSON de administración (W7). Detalle en `WEB_API_CONTRATO.md`.
 | 2026-12-15 | Claude | Revisión del repo (README, PLAN, API, DECISIONES, main.py, config.py, models.py, schemas.py, Theme.kt). Plan aprobado. W0 escrita: scaffold, tokens, cliente de API, componentes, CI, parche CORS. Comprobado en sandbox solo: sintaxis TS sin errores (`tsc`), lógica de `format.ts` con aserciones equivalentes a su test, y `git apply --check` del parche contra copias fieles. **No se instaló ni compiló nada.** |
 | 2026-12-15 | Claude | W1. Leídos `auth.py`, `security.py`, `ratelimit.py`, `account.py`. Escrito B2 (`web_auth.py`), sesión, formularios y rutas protegidas. Comprobado en sandbox: sintaxis TS sin errores, `validation.ts`, 8 escenarios de `client.ts` y 7 de `session.ts` con fetch y localStorage simulados, sintaxis Python de B2 y `git apply --check` sobre archivos fieles. **No se ejecutó el backend** (sin FastAPI en el sandbox) **ni se compiló/lintó la web** (sin dependencias). |
 | 2026-12-16 | Okou | Aplicados B1–B3 en `main` y VPS; `web/` + `package-lock.json` + `web.yml` commiteados; web compilada en sandbox (typecheck/lint/31 tests/build OK) y desplegada en `https://vpnmax.rhasoft.tech` (SPA fallback); e2e en Chromium contra API real (registro→`/cuenta`→recarga). Añadido B3.1 (sección 7.1) con tests (28 en backend). |
+| 2026-12-16 | Claude | W3. Página pública `/planes` (catálogo, solicitar, cancelar, historial) sobre `/plans` y `/purchases`, sin cambios de backend. Verificado en sandbox: typecheck, lint, 33 tests y build. Sin prueba contra la API real. Subido a `main`. |
 | 2026-12-15 | Claude | W2. Leídos `subscriptions.py` y `routers/connection.py`. Escrito B3 (`GET /me/devices`) y el panel de cuenta. Comprobado en sandbox: sintaxis TS sin errores, lógica de `accountState`, render real (react-dom/server) de `PlanSummary` y `PendingPurchase` en 4 estados, sintaxis Python de B3 y `git apply --check` sobre archivos fieles. **No se ejecutó el backend ni se compiló/lintó la web**; `DevicesSection` y `Account` no se renderizaron (dependen de react-query y router, no instalados en el sandbox). |
 
 ## 10. Problemas conocidos y preguntas abiertas
