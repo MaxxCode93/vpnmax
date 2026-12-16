@@ -1,4 +1,5 @@
-import { useQuery } from '@tanstack/react-query'
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { useState } from 'react'
 import { Button } from '@/components/ui/Button'
 import { api } from '@/lib/api/endpoints'
 import type { DeviceOut } from '@/lib/api/types'
@@ -7,7 +8,7 @@ import { platformLabel } from './accountState'
 
 function DeviceRow({ device }: { device: DeviceOut }) {
   return (
-    <li className="flex items-baseline justify-between gap-4 py-3">
+    <li className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-2 py-3">
       <div className="min-w-0">
         <p className="font-semibold break-words">{device.name}</p>
         <p className="text-sm text-muted">
@@ -15,7 +16,42 @@ function DeviceRow({ device }: { device: DeviceOut }) {
         </p>
       </div>
       {device.wg_ip && <span className="shrink-0 font-mono text-xs text-muted">{device.wg_ip}</span>}
+      {device.revoked_at === null && <RevokeButton name={device.name} />}
     </li>
+  )
+}
+
+/** Revocación en dos pasos. */
+function RevokeButton({ name }: { name: string }) {
+  const queryClient = useQueryClient()
+  const [confirming, setConfirming] = useState(false)
+  const revoke = useMutation({
+    mutationFn: api.revokeDevice,
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: ['devices'] }),
+  })
+
+  if (!confirming) {
+    return (
+      <Button variant="ghost" onClick={() => setConfirming(true)}>
+        Revocar
+      </Button>
+    )
+  }
+  return (
+    <div className="flex w-full flex-wrap items-center gap-3">
+      <p className="text-sm text-muted">Su configuración dejará de funcionar.</p>
+      <Button variant="danger" disabled={revoke.isPending} onClick={() => revoke.mutate(name)}>
+        {revoke.isPending ? 'Revocando…' : 'Sí, revocar'}
+      </Button>
+      <Button variant="ghost" onClick={() => setConfirming(false)}>
+        Conservar
+      </Button>
+      {revoke.isError && (
+        <p role="alert" className="text-sm text-coral">
+          No se pudo revocar. Inténtalo de nuevo.
+        </p>
+      )}
+    </div>
   )
 }
 

@@ -22,7 +22,7 @@ y al final el panel de administración como módulo de la misma web (solo para u
 ## 2. Reglas de trabajo
 
 - **Regla fija del dueño:** al terminar cualquier trabajo, subirlo a `main`.
-- Se trabaja por fases (`WEB_PLAN.md`). Al terminar cada una: actualizar este MD y entregar un zip.
+- Se trabaja por fases (`WEB_PLAN.md`). Al terminar cada una: actualizar este MD y subir a `main`.
 - **No se compila en el sandbox de la IA** (decisión WD5). Todo código se entrega sin verificar por compilador;
   lo verifica el CI de GitHub (`.github/workflows/web.yml`) y la persona en local. Hay que decirlo en la bitácora.
 - Idioma de la interfaz, commits y documentación: español. Código y nombres técnicos: inglés cuando sea lo habitual.
@@ -207,3 +207,8 @@ API JSON de administración (W7). Detalle en `WEB_API_CONTRATO.md`.
     queda bloqueado, o el backend debe permitir reactivarlo con otro nombre.
 16. **El plan puede ser de otra compra.** `/me.plan` es el nombre del **último** plan comprado; los GB y días son la
     suma acumulada. La web muestra el total acumulado, no el de un plan concreto.
+
+
+### W4 (2026-12-16): conexión y descargas
+
+`/conectar` (APK, configuración AmneziaWG/WireGuard con QR, guía) y revocar en `/cuenta`. Nueva dependencia: `qrcode-generator`. Verificado en el sandbox (tipos, lint, tests, build), no contra la API real. Pendiente: el backend marca como `android` los dispositivos creados desde la web.

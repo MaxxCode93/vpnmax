@@ -13,13 +13,14 @@ Regla: **antes de usar un endpoint, leer su router y completar esta tabla.**
 | `POST /auth/web/register` (201), `/auth/web/login`, `/auth/web/refresh`, `/auth/web/logout` (204) | Origin + cookie | **Escritos en B2 (W1)**, aún no ejecutados. Ver abajo |
 | `GET /me` devuelve `Me` | Bearer access | **Verificado** (`routers/account.py`); cableado en W1. Campos B3.1: `started_at`, `days_total`, `days_left`, `expired_plan`, `expired_at` |
 | `GET /me/usage?days=30` devuelve `list[{day, bytes}]` (1–90 días UTC, rellena con ceros) | Bearer access | **B3.1** (2026-12-16); aún no cableado en la web |
-| `GET /plans` devuelve `list[PlanOut]` (solo planes activos) | No | **Verificado** (`routers/account.py`); se cablea en W3/W5 |
+| `GET /plans` devuelve `list[PlanOut]` (solo planes activos) | No | **Verificado** (`routers/account.py`); cableado en W3 |
 | `GET /me/devices` devuelve `list[DeviceOut]` | Bearer access | **Escrito en B3 (W2)**, aún no ejecutado |
-| `GET /connection/amneziawg?device=<nombre>` devuelve el `.conf` (texto) | Bearer access | **Verificado** (lectura de código); se usa en W4. Errores: 402 sin plan o sin cuota, 409 límite de dispositivos, 403 dispositivo revocado |
-| `POST /connection/revoke?device=<nombre>` devuelve `{device, revoked: true}` | Bearer access | **Verificado**; se usa en W4. 404 si no existe |
+| `GET /connection/amneziawg?device=<nombre>` devuelve el `.conf` (texto) | Bearer access | **Verificado** (lectura de código); cableado en W4. Errores: 402 sin plan o sin cuota, 409 límite de dispositivos, 403 dispositivo revocado |
+| `POST /connection/revoke?device=<nombre>` devuelve `{device, revoked: true}` | Bearer access | **Verificado**; cableado en W4. 404 si no existe |
+| `GET /connection/protocols`, `GET /connection/wireguard?device=` | Bearer access | **Verificado** (lectura de código); cableado en W4. IKEv2 no se ofrece en la web |
 | `GET /connection/profile?device=` (.ovpn) | Bearer access | Verificado; de la app OpenVPN. La web no lo usa |
 | `POST /connection/authenticate`, `/usage`, `GET /connection/peers` | Servidor VPN / token interno | **No son para la web** |
-| Rutas de `purchases` | | Router incluido en `main.py`; **rutas exactas por verificar** al empezar W3 |
+| `POST /purchases` (`PurchaseIn`, 201), `GET /purchases` (últimas 20), `DELETE /purchases/{id}` | Bearer access | **Verificado** (`routers/purchases.py`), cableado en W3. Errores: 404 plan o solicitud no disponible, 403 cuenta suspendida, 409 ya hay una pendiente o ya fue resuelta |
 | `admin_web.py` | Sesión del panel actual | HTML en servidor; se analiza en W7 |
 
 ## Esquemas verificados (`backend/app/schemas.py`) y su espejo en `web/src/lib/api/types.ts`

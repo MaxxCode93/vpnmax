@@ -11,7 +11,8 @@ import { api } from '@/lib/api/endpoints'
 import { formatCup } from '@/lib/format'
 
 export function Plans() {
-  const authed = useAuthStatus() === 'authed'
+  const status = useAuthStatus()
+  const authed = status === 'authed'
   const [selected, setSelected] = useState<number | null>(null)
   const plans = useQuery({ queryKey: ['plans'], queryFn: ({ signal }) => api.plans(signal) })
   const purchases = useQuery({
@@ -82,7 +83,7 @@ export function Plans() {
         ))}
       </ul>
 
-      {!authed && (
+      {status === 'anon' && (
         <Link to="/entrar" state={{ from: '/planes' }} className={buttonClasses('primary', 'lg')}>
           Entrar para comprar
         </Link>

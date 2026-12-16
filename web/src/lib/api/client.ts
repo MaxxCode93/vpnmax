@@ -37,6 +37,8 @@ export interface RequestOptions {
   /** Envía cookies (solo los endpoints /auth/web lo necesitan). */
   withCookies?: boolean
   signal?: AbortSignal
+  /** La respuesta es texto plano (p. ej. un .conf), no JSON. */
+  text?: boolean
 }
 
 async function readDetail(res: Response): Promise<string> {
@@ -91,5 +93,5 @@ export async function request<T>(path: string, options: RequestOptions = {}): Pr
 
   if (!res.ok) throw new ApiError(res.status, await readDetail(res))
   if (res.status === 204) return undefined as T
-  return (await res.json()) as T
+  return (options.text ? await res.text() : await res.json()) as T
 }

@@ -46,6 +46,9 @@ export function Account() {
             {me.data.pending_purchase ? 'Ver mi solicitud' : 'Ver planes'}
           </Link>
           {me.data.pending_purchase && <PendingPurchase purchase={me.data.pending_purchase} />}
+          <Link to="/conectar" className={buttonClasses('ghost', 'lg')}>
+            Conectar un dispositivo
+          </Link>
           <DevicesSection max={me.data.max_devices} />
         </>
       )}
