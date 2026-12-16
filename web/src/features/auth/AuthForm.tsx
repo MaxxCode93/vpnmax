@@ -2,7 +2,7 @@ import { useState, type FormEvent } from 'react'
 import { Link, Navigate, useLocation } from 'react-router'
 import { Button } from '@/components/ui/Button'
 import { Field } from '@/components/ui/Field'
-import { Panel } from '@/components/ui/Panel'
+import { Tunnel } from '@/components/ui/Tunnel'
 import { ApiError } from '@/lib/api/client'
 import { safeRedirect, validateEmail, validatePassword, type AuthMode } from '@/lib/validation'
 import { login, register } from './session'
@@ -76,11 +76,18 @@ export function AuthForm({ mode }: { mode: AuthMode }) {
   }
 
   return (
-    <section className="max-w-md">
+    <section className="mx-auto grid max-w-5xl overflow-hidden rounded-xl border border-line bg-panel lg:grid-cols-2">
+      <aside className="relative flex min-h-48 items-end overflow-hidden bg-ink p-8">
+        <Tunnel />
+        <p className="relative text-4xl leading-none font-black tracking-tighter sm:text-6xl">
+          {mode === 'login' ? 'Qué bueno verte de vuelta.' : 'Tu túnel empieza aquí.'}
+        </p>
+      </aside>
+      <div className="p-6 sm:p-10">
       <h1 className="text-4xl font-black tracking-tight">{text.title}</h1>
       <p className="mt-3 text-muted">{text.lead}</p>
 
-      <Panel className="mt-8 p-6">
+      <div className="mt-8">
         <form onSubmit={onSubmit} noValidate className="space-y-5">
           <Field
             label="Correo"
@@ -126,7 +133,7 @@ export function AuthForm({ mode }: { mode: AuthMode }) {
             {pending ? text.pending : text.submit}
           </Button>
         </form>
-      </Panel>
+      </div>
 
       <p className="mt-6 text-sm text-muted">
         {text.altText}{' '}
@@ -137,6 +144,7 @@ export function AuthForm({ mode }: { mode: AuthMode }) {
           {text.altLink}
         </Link>
       </p>
+      </div>
     </section>
   )
 }

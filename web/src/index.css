@@ -1,27 +1,27 @@
 @import 'tailwindcss';
 
 /*
- * Tokens de "tinta y señal", copiados de la app Android
+ * Tokens "túnel": propios de la web desde el rediseño (la app usa otros)
  * (app/src/main/java/cu/maxwell/vpnmax/ui/theme/Theme.kt). Si cambian allí, cambian aquí.
  * Un solo color de señal (lima) significa "protegido / todo bien".
  */
 @theme {
-  --color-ink: #07080a;
-  --color-panel: #101215;
-  --color-panel-hi: #171a20;
-  --color-line: #242933;
-  --color-line-soft: #1a1e26;
+  --color-ink: #0e0930;
+  --color-panel: #191145;
+  --color-panel-hi: #251b60;
+  --color-line: #3a2f7d;
+  --color-line-soft: #261d5c;
   --color-slate: #2b3550;
 
-  --color-signal: #b6f23b;
-  --color-on-signal: #0b1203;
-  --color-coral: #ff6a55;
+  --color-signal: #ffd447;
+  --color-on-signal: #1b1140;
+  --color-coral: #ff6f7d;
   --color-amber: #ffb547;
-  --color-ice: #8fd3ff;
+  --color-ice: #7cf0df;
 
-  --color-fg: #f4f6f8;
-  --color-muted: #9097a6;
-  --color-faint: #5d6575;
+  --color-fg: #f6f3ff;
+  --color-muted: #b4acdd;
+  --color-faint: #8279b5;
 
   --font-sans: 'Schibsted Grotesk Variable', ui-sans-serif, system-ui, sans-serif;
   --font-mono: 'Martian Mono Variable', ui-monospace, 'SFMono-Regular', monospace;
@@ -65,4 +65,26 @@
     background-color: var(--color-signal);
     color: var(--color-on-signal);
   }
+}
+
+/* Túnel: anillos que avanzan hacia quien mira. Es la firma visual de la web. */
+.tunnel { position: absolute; inset: 0; overflow: hidden; pointer-events: none; }
+.tunnel i {
+  position: absolute; left: 50%; top: 50%; width: 46rem; aspect-ratio: 1;
+  border: 2px solid var(--color-line); border-radius: 32%;
+  translate: -50% -50%; opacity: 0; animation: tunnel 12s linear infinite;
+}
+.tunnel i:nth-child(3n) { border-color: var(--color-ice); }
+.tunnel i:nth-child(2) { animation-delay: -2s; }
+.tunnel i:nth-child(3) { animation-delay: -4s; }
+.tunnel i:nth-child(4) { animation-delay: -6s; }
+.tunnel i:nth-child(5) { animation-delay: -8s; }
+.tunnel i:nth-child(6) { animation-delay: -10s; }
+@keyframes tunnel {
+  from { scale: 0.05; rotate: 0deg; opacity: 0; }
+  30% { opacity: 0.8; }
+  to { scale: 1.6; rotate: 60deg; opacity: 0; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .tunnel i { animation-play-state: paused; }
 }
