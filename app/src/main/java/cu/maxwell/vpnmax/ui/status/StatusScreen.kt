@@ -1,6 +1,7 @@
 package cu.maxwell.vpnmax.ui.status
 
 import android.app.Activity
+import android.content.Intent
 import android.net.VpnService
 import android.Manifest
 import android.content.pm.PackageManager
@@ -74,6 +75,7 @@ import cu.maxwell.vpnmax.core.network.Purchase
 import cu.maxwell.vpnmax.core.network.UserMessages
 import cu.maxwell.vpnmax.core.util.Format
 import cu.maxwell.vpnmax.core.vpn.ProtocolStore
+import cu.maxwell.vpnmax.core.vpn.VpnConsentRequired
 import cu.maxwell.vpnmax.core.vpn.VpnEngines
 import cu.maxwell.vpnmax.core.vpn.VpnProtocol
 import cu.maxwell.vpnmax.ui.components.InkBackground
@@ -131,6 +133,8 @@ fun StatusScreen(api: ApiClient, tokenStore: TokenStore, onLogout: () -> Unit) {
     var connectedAt by remember { mutableLongStateOf(0L) }
     // (bajada, subida) en B/s de los últimos segundos, para la gráfica del mosaico de tráfico.
     var trafficHistory by remember { mutableStateOf(emptyList<Pair<Long, Long>>()) }
+    // Algunos modos (IKEv2 del sistema) no permiten leer el tráfico: entonces no se muestra el mosaico.
+    var trafficKnown by remember { mutableStateOf(false) }
 
     // Relojes: hora del servidor (cuenta atrás del plan) y edad de los datos mostrados.
     var serverNow by remember { mutableLongStateOf(api.serverNowMillis()) }
@@ -223,16 +227,26 @@ fun StatusScreen(api: ApiClient, tokenStore: TokenStore, onLogout: () -> Unit) {
         }
     }
 
-    fun startTunnel() {
+    // Motores del sistema (IKEv2) piden su propio permiso: se guarda la config ya descargada para
+    // reintentar con ella cuando el usuario acepte, sin pedirla otra vez al servidor.
+    var pendingRaw by remember { mutableStateOf<String?>(null) }
+    var consentIntent by remember { mutableStateOf<Intent?>(null) }
+
+    fun startTunnel(downloaded: String? = null) {
         busy = true
         scope.launch {
+            var raw = downloaded
             try {
-                val raw = withContext(Dispatchers.IO) { api.connectionConfig(protocol) }
-                withContext(Dispatchers.IO) { engine.connect(raw) }
+                raw = raw ?: withContext(Dispatchers.IO) { api.connectionConfig(protocol) }
+                val config = raw
+                withContext(Dispatchers.IO) { engine.connect(config) }
                 tunnelUp = engine.isRunning()
                 if (!tunnelUp) notice = Notice("El túnel no arrancó. Inténtalo de nuevo.")
             } catch (e: CancellationException) {
                 throw e
+            } catch (e: VpnConsentRequired) {
+                pendingRaw = raw
+                consentIntent = e.intent
             } catch (e: Exception) {
                 Log.w(TAG, "no se pudo conectar", e)
                 notice = Notice(UserMessages.forTunnel(e))
@@ -271,6 +285,24 @@ fun StatusScreen(api: ApiClient, tokenStore: TokenStore, onLogout: () -> Unit) {
         }
     }
 
+    val systemConsent = rememberLauncherForActivityResult(
+        ActivityResultContracts.StartActivityForResult(),
+    ) { result ->
+        val raw = pendingRaw
+        pendingRaw = null
+        if (result.resultCode == Activity.RESULT_OK && raw != null) {
+            startTunnel(raw)
+        } else {
+            notice = Notice("Android necesita tu permiso de VPN para conectar.", Tone.Warn)
+        }
+    }
+
+    LaunchedEffect(consentIntent) {
+        val intent = consentIntent ?: return@LaunchedEffect
+        consentIntent = null
+        systemConsent.launch(intent)
+    }
+
     // Android 13+: sin este permiso la notificación persistente (con el botón "Detener")
     // no se ve, aunque la VPN funcione. Se pide una vez al abrir; si se rechaza, no se insiste.
     val notificationPermission = rememberLauncherForActivityResult(
@@ -278,6 +310,11 @@ fun StatusScreen(api: ApiClient, tokenStore: TokenStore, onLogout: () -> Unit) {
     ) { /* sin acción: la VPN funciona igual */ }
 
     fun connectFlow() {
+        // IKEv2 es una VPN del sistema: pide su permiso al armar el perfil, no con VpnService.prepare.
+        if (protocol == VpnProtocol.IKEV2) {
+            startTunnel()
+            return
+        }
         val intent = VpnService.prepare(context)
         if (intent != null) {
             vpnPermission.launch(intent)
@@ -352,7 +389,8 @@ fun StatusScreen(api: ApiClient, tokenStore: TokenStore, onLogout: () -> Unit) {
         try {
             val ids = withContext(Dispatchers.IO) { api.protocols() }
             val list = ids.mapNotNull { VpnProtocol.fromId(it) }
-            availableProtocols = list.ifEmpty { listOf(VpnProtocol.DEFAULT) }
+            // Un modo que este teléfono no soporta (IKEv2 en Android < 11) no se ofrece aunque el servidor lo tenga.
+            availableProtocols = list.filter { it.isSupported(context) }.ifEmpty { listOf(VpnProtocol.DEFAULT) }
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
@@ -424,6 +462,7 @@ fun StatusScreen(api: ApiClient, tokenStore: TokenStore, onLogout: () -> Unit) {
             elapsedSec = 0L
             connectedAt = 0L
             trafficHistory = emptyList()
+            trafficKnown = false
         } else if (connectedAt == 0L) {
             connectedAt = SystemClock.elapsedRealtime()
         }
@@ -438,6 +477,7 @@ fun StatusScreen(api: ApiClient, tokenStore: TokenStore, onLogout: () -> Unit) {
         while (true) {
             val traffic = withContext(Dispatchers.IO) { engine.traffic() }
             if (traffic != null) {
+                trafficKnown = true
                 if (lastRx >= 0L) {
                     downBps = (traffic.first - lastRx).coerceAtLeast(0L)
                     upBps = (traffic.second - lastTx).coerceAtLeast(0L)
@@ -638,7 +678,7 @@ fun StatusScreen(api: ApiClient, tokenStore: TokenStore, onLogout: () -> Unit) {
                     horizontalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
                     PingTile(ping = ping, modifier = Modifier.weight(1f).fillMaxHeight())
-                    if (link == LinkState.On) {
+                    if (link == LinkState.On && trafficKnown) {
                         TrafficTile(
                             downBps = downBps,
                             upBps = upBps,

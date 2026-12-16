@@ -1,6 +1,7 @@
 package cu.maxwell.vpnmax.core.vpn
 
 import android.content.Context
+import android.os.Build
 
 /**
  * Qué motor atiende a cada protocolo.
@@ -12,5 +13,11 @@ import android.content.Context
 object VpnEngines {
     fun forProtocol(context: Context, protocol: VpnProtocol): VpnEngine = when (protocol) {
         VpnProtocol.AMNEZIAWG, VpnProtocol.WIREGUARD -> AwgEngine.get(context)
+        VpnProtocol.IKEV2 ->
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                Ikev2Engine.get(context)
+            } else {
+                error("IKEv2 exige Android 11 o superior")
+            }
     }
 }
