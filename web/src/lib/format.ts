@@ -1,44 +1,65 @@
-const gb = new Intl.NumberFormat('es-ES', { maximumFractionDigits: 1 })
-const int = new Intl.NumberFormat('es-ES')
-
-/** Solo el número ("7,4"), para mostrarlo grande con la unidad aparte. */
-export function formatGbValue(value: number): string {
-  return gb.format(value)
+export function parseApiDate(value?: string | null): Date | null {
+  if (!value) return null
+  const trimmed = value.trim()
+  if (!trimmed) return null
+  const hasZone = /(?:Z|[+-]\d{2}:?\d{2})$/i.test(trimmed)
+  const normalized = hasZone ? trimmed : `${trimmed}Z`
+  const date = new Date(normalized)
+  return Number.isNaN(date.getTime()) ? null : date
 }
 
-export function formatGb(value: number): string {
-  return `${formatGbValue(value)} GB`
-}
-
-export function formatCup(value: number): string {
-  return `${int.format(value)} CUP`
-}
-
-/**
- * La API guarda fechas en UTC y puede enviarlas sin zona (datetime.utcnow().isoformat()).
- * JavaScript leería esas cadenas como hora local, así que se fuerza UTC cuando falta la zona.
- */
-export function parseApiDate(iso: string): Date {
-  const hasZone = /(?:Z|[+-]\d{2}:?\d{2})$/.test(iso)
-  return new Date(hasZone ? iso : `${iso}Z`)
-}
-
-export function formatDate(iso: string): string {
-  return parseApiDate(iso).toLocaleDateString('es-ES', {
+export function formatDateShort(value?: string | null): string {
+  const d = parseApiDate(value)
+  if (!d) return '—'
+  return new Intl.DateTimeFormat('es', {
     day: 'numeric',
     month: 'short',
-    year: 'numeric',
-  })
+  }).format(d)
 }
 
-/** Días que faltan hasta el vencimiento, redondeando hacia arriba. Nunca negativo. */
-export function daysLeft(expiresAt: string, now: Date = new Date()): number {
-  const ms = parseApiDate(expiresAt).getTime() - now.getTime()
-  return Math.max(0, Math.ceil(ms / 86_400_000))
+export function formatDateTime(value?: string | null): string {
+  const d = parseApiDate(value)
+  if (!d) return '—'
+  return new Intl.DateTimeFormat('es', {
+    day: 'numeric',
+    month: 'short',
+    hour: '2-digit',
+    minute: '2-digit',
+  }).format(d)
 }
 
-/** Porcentaje usado entre 0 y 100, o null si no hay cuota (ilimitado o sin dato). */
-export function usagePercent(used: number, total: number | null): number | null {
-  if (total === null || total <= 0) return null
-  return Math.min(100, Math.max(0, (used / total) * 100))
+export function formatGbValue(gb?: number | null): string {
+  if (gb === null || gb === undefined || Number.isNaN(gb)) return '—'
+  if (gb >= 100) return gb.toFixed(0)
+  if (gb >= 10) return gb.toFixed(1)
+  return gb.toFixed(2)
+}
+
+export function formatBytes(bytes: number): string {
+  if (!Number.isFinite(bytes) || bytes <= 0) return '0 B'
+  const units = ['B', 'KB', 'MB', 'GB', 'TB']
+  let val = bytes
+  let idx = 0
+  while (val >= 1024 && idx < units.length - 1) {
+    val /= 1024
+    idx += 1
+  }
+  const decimals = idx >= 3 ? 2 : idx >= 2 ? 1 : 0
+  return `${val.toFixed(decimals)} ${units[idx]}`
+}
+
+export function formatCup(cup: number): string {
+  return `${new Intl.NumberFormat('es').format(cup)} CUP`
+}
+
+export function formatDayLabel(dayIso: string): string {
+  const parts = dayIso.split('-')
+  if (parts.length !== 3) return dayIso
+  const d = new Date(Date.UTC(Number(parts[0]), Number(parts[1]) - 1, Number(parts[2])))
+  if (Number.isNaN(d.getTime())) return dayIso
+  return new Intl.DateTimeFormat('es', {
+    day: 'numeric',
+    month: 'short',
+    timeZone: 'UTC',
+  }).format(d)
 }

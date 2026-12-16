@@ -1,48 +1,8 @@
 @import 'tailwindcss';
 
-/*
- * Tokens "túnel": propios de la web desde el rediseño (la app usa otros)
- * (app/src/main/java/cu/maxwell/vpnmax/ui/theme/Theme.kt). Si cambian allí, cambian aquí.
- * Un solo color de señal (lima) significa "protegido / todo bien".
- */
 @theme {
-  --color-ink: #0e0930;
-  --color-panel: #191145;
-  --color-panel-hi: #251b60;
-  --color-line: #3a2f7d;
-  --color-line-soft: #261d5c;
-  --color-slate: #2b3550;
-
-  --color-signal: #ffd447;
-  --color-on-signal: #1b1140;
-  --color-coral: #ff6f7d;
-  --color-amber: #ffb547;
-  --color-ice: #7cf0df;
-
-  --color-fg: #f6f3ff;
-  --color-muted: #b4acdd;
-  --color-faint: #8279b5;
-
-  --font-sans: 'Schibsted Grotesk Variable', ui-sans-serif, system-ui, sans-serif;
-  --font-mono: 'Martian Mono Variable', ui-monospace, 'SFMono-Regular', monospace;
-
-  --radius-xs: 8px;
-  --radius-sm: 12px;
-  --radius-md: 18px;
-  --radius-lg: 24px;
-  --radius-xl: 30px;
-
-  --animate-pulse-signal: pulse-signal 2.4s ease-out infinite;
-
-  @keyframes pulse-signal {
-    0% {
-      box-shadow: 0 0 0 0 color-mix(in srgb, var(--color-signal) 55%, transparent);
-    }
-    70%,
-    100% {
-      box-shadow: 0 0 0 10px transparent;
-    }
-  }
+  --font-sans: 'Plus Jakarta Sans Variable', ui-sans-serif, system-ui, sans-serif;
+  --font-mono: 'JetBrains Mono Variable', ui-monospace, 'SFMono-Regular', monospace;
 }
 
 @layer base {
@@ -50,52 +10,94 @@
     color-scheme: dark;
   }
 
-  html {
-    background-color: var(--color-ink);
-  }
-
+  html,
   body {
-    background-color: var(--color-ink);
-    color: var(--color-fg);
+    background-color: #07080a;
+    color: #f4f6f8;
     font-family: var(--font-sans);
     -webkit-font-smoothing: antialiased;
   }
 
-  ::selection {
-    background-color: var(--color-signal);
-    color: var(--color-on-signal);
+  .tabular-nums {
+    font-variant-numeric: tabular-nums;
+  }
+
+  /* Custom subtle dark scrollbar for inner panels */
+  ::-webkit-scrollbar {
+    width: 6px;
+    height: 6px;
+  }
+
+  ::-webkit-scrollbar-track {
+    background: #07080a;
+  }
+
+  ::-webkit-scrollbar-thumb {
+    background: #242933;
+    border-radius: 999px;
+  }
+
+  ::-webkit-scrollbar-thumb:hover {
+    background: #343b49;
   }
 }
 
-/* Túnel: anillos que avanzan hacia quien mira. Es la firma visual de la web. */
-.tunnel { position: absolute; inset: 0; overflow: hidden; pointer-events: none; }
-.tunnel i {
-  position: absolute; left: 50%; top: 50%; width: 46rem; aspect-ratio: 1;
-  border: 2px solid var(--color-line); border-radius: 32%;
-  translate: -50% -50%; opacity: 0; animation: tunnel 12s linear infinite;
-}
-.tunnel i:nth-child(3n) { border-color: var(--color-ice); }
-.tunnel i:nth-child(2) { animation-delay: -2s; }
-.tunnel i:nth-child(3) { animation-delay: -4s; }
-.tunnel i:nth-child(4) { animation-delay: -6s; }
-.tunnel i:nth-child(5) { animation-delay: -8s; }
-.tunnel i:nth-child(6) { animation-delay: -10s; }
-@keyframes tunnel {
-  from { scale: 0.05; rotate: 0deg; opacity: 0; }
-  30% { opacity: 0.8; }
-  to { scale: 1.6; rotate: 60deg; opacity: 0; }
-}
-@media (prefers-reduced-motion: reduce) {
-  .tunnel i { animation-play-state: paused; }
+@keyframes sonar-ripple {
+  0% {
+    transform: scale(0.55);
+    opacity: 0.72;
+  }
+  100% {
+    transform: scale(1.25);
+    opacity: 0;
+  }
 }
 
-/* Portada gaming: esquinas biseladas y suelo en perspectiva. */
-.hud { clip-path: polygon(24px 0, 100% 0, 100% calc(100% - 24px), calc(100% - 24px) 100%, 0 100%, 0 24px); }
-.arena {
-  position: absolute; z-index: -10; left: -10%; right: -10%; bottom: -4rem; height: 70%;
-  background:
-    repeating-linear-gradient(90deg, var(--color-line) 0 2px, transparent 2px 80px),
-    repeating-linear-gradient(0deg, var(--color-line) 0 2px, transparent 2px 60px);
-  transform: perspective(500px) rotateX(60deg); transform-origin: bottom;
-  mask-image: linear-gradient(transparent, black);
+@keyframes sweep-rotate {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@keyframes shimmer-slide {
+  0% {
+    background-position: -200% 0;
+  }
+  100% {
+    background-position: 200% 0;
+  }
+}
+
+.sonar-sweep {
+  animation: sweep-rotate 4.5s linear infinite;
+  transform-origin: center;
+}
+
+.sonar-ripple {
+  animation: sonar-ripple 2.4s cubic-bezier(0.16, 1, 0.3, 1) infinite;
+  transform-origin: center;
+}
+
+.shimmer-text {
+  background: linear-gradient(90deg, #f4f6f8 0%, #b6f23b 35%, #8fd3ff 55%, #f4f6f8 100%);
+  background-size: 200% auto;
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  animation: shimmer-slide 4.5s linear infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .sonar-sweep,
+  .sonar-ripple,
+  .shimmer-text {
+    animation: none;
+  }
+  .shimmer-text {
+    color: #f4f6f8;
+    background: none;
+  }
 }

@@ -1,97 +1,316 @@
-import { API_URL } from '@/lib/env'
+import { ApiError, extractFastApiDetail } from './errors'
+import type {
+  Credentials,
+  DeviceOut,
+  HealthProbeResult,
+  Ikev2Config,
+  Me,
+  PlanOut,
+  ProtocolOption,
+  PurchaseIn,
+  PurchaseOut,
+  UsageDayOut,
+  WebSession,
+} from './types'
 
-/** Error de la API. status 0 = no se pudo conectar. */
-export class ApiError extends Error {
-  readonly status: number
-  readonly detail: string
+const rawApiUrl = (import.meta.env.VITE_API_URL as string | undefined)?.trim() ?? ''
+export const API_BASE_URL = (rawApiUrl || 'https://api.rhasoft.tech').replace(/\/+$/, '')
+export const HAS_EXPLICIT_API_URL = rawApiUrl.length > 0
 
-  constructor(status: number, detail: string) {
-    super(detail)
-    this.name = 'ApiError'
-    this.status = status
-    this.detail = detail
+const rawApkUrl = (import.meta.env.VITE_APK_URL as string | undefined)?.trim() ?? ''
+export const APK_DOWNLOAD_URL =
+  rawApkUrl || 'https://github.com/MaxxCode93/vpnmax/releases/latest'
+
+let accessToken: string | null = null
+let refreshTimer: number | null = null
+let inflightRefresh: Promise<string | null> | null = null
+const authListeners = new Set<(token: string | null) => void>()
+
+function notifyAuthListeners() {
+  for (const listener of authListeners) {
+    listener(accessToken)
   }
 }
 
-type TokenGetter = () => string | null
-type Refresher = () => Promise<string | null>
-
-let getAccessToken: TokenGetter = () => null
-let refresher: Refresher | null = null
-
-/** La sesión registra aquí cómo leer el access token, que vive solo en memoria. */
-export function setAccessTokenGetter(getter: TokenGetter): void {
-  getAccessToken = getter
+export function subscribeAccessToken(listener: (token: string | null) => void): () => void {
+  authListeners.add(listener)
+  return () => {
+    authListeners.delete(listener)
+  }
 }
 
-/** La sesión registra aquí cómo renovar el token cuando una petición recibe 401. */
-export function setAuthRefresher(fn: Refresher): void {
-  refresher = fn
+export function getAccessToken(): string | null {
+  return accessToken
 }
 
-export interface RequestOptions {
-  method?: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE'
-  body?: unknown
-  /** Envía el Bearer si hay token y reintenta una vez tras renovarlo. Falso para rutas públicas. */
-  auth?: boolean
-  /** Envía cookies (solo los endpoints /auth/web lo necesitan). */
-  withCookies?: boolean
-  signal?: AbortSignal
-  /** La respuesta es texto plano (p. ej. un .conf), no JSON. */
-  text?: boolean
+function clearRefreshTimer() {
+  if (refreshTimer !== null) {
+    window.clearTimeout(refreshTimer)
+    refreshTimer = null
+  }
 }
 
-async function readDetail(res: Response): Promise<string> {
+function setSession(session: WebSession | null) {
+  clearRefreshTimer()
+  accessToken = session?.access ?? null
+  notifyAuthListeners()
+  if (session && session.expires_in > 0) {
+    const refreshInMs = Math.max(15_000, (session.expires_in - 60) * 1000)
+    refreshTimer = window.setTimeout(() => {
+      void refreshSession().catch(() => {
+        // If background refresh fails, next authorized call will redirect cleanly
+      })
+    }, refreshInMs)
+  }
+}
+
+async function parseError(res: Response): Promise<ApiError> {
+  let detail: string | null = null
+  const contentType = res.headers.get('content-type') ?? ''
   try {
-    const data: unknown = await res.json()
-    if (data && typeof data === 'object' && 'detail' in data) {
-      const detail = (data as { detail: unknown }).detail
-      if (typeof detail === 'string') return detail
-      if (Array.isArray(detail)) {
-        const first: unknown = detail[0]
-        if (first && typeof first === 'object' && 'msg' in first) {
-          return String((first as { msg: unknown }).msg)
-        }
-      }
+    if (contentType.includes('application/json')) {
+      const json: unknown = await res.json()
+      detail = extractFastApiDetail(json)
+    } else {
+      const txt = await res.text()
+      detail = txt.trim() ? txt.trim().slice(0, 220) : null
     }
   } catch {
-    // El cuerpo no era JSON: se usa el texto por defecto.
+    detail = null
   }
-  return res.status === 429 ? 'Demasiados intentos. Espera un momento.' : `Error ${res.status}`
+  return new ApiError(res.status, detail, false)
 }
 
-async function send(path: string, options: RequestOptions): Promise<Response> {
-  const { method = 'GET', body, auth = true, withCookies = false, signal } = options
+async function rawFetch(
+  path: string,
+  init: RequestInit = {},
+  options: { withCredentials?: boolean; withAuth?: boolean } = {},
+): Promise<Response> {
+  const headers = new Headers(init.headers)
+  if (options.withAuth && accessToken) {
+    headers.set('Authorization', `Bearer ${accessToken}`)
+  }
 
-  const headers: Record<string, string> = { Accept: 'application/json' }
-  if (body !== undefined) headers['Content-Type'] = 'application/json'
-  const token = auth ? getAccessToken() : null
-  if (token) headers.Authorization = `Bearer ${token}`
-
+  let res: Response
   try {
-    return await fetch(`${API_URL}${path}`, {
-      method,
+    res = await fetch(`${API_BASE_URL}${path}`, {
+      ...init,
       headers,
-      body: body === undefined ? undefined : JSON.stringify(body),
-      credentials: withCookies ? 'include' : 'omit',
+      credentials: options.withCredentials ? 'include' : 'omit',
+    })
+  } catch {
+    throw new ApiError(0, null, true)
+  }
+
+  return res
+}
+
+async function apiJson<T>(
+  path: string,
+  init: RequestInit = {},
+  options: { auth?: boolean; credentials?: boolean; retryOn401?: boolean } = {},
+): Promise<T> {
+  const { auth = true, credentials = false, retryOn401 = true } = options
+  const headers = new Headers(init.headers)
+  if (init.body && !headers.has('Content-Type')) {
+    headers.set('Content-Type', 'application/json')
+  }
+
+  let res = await rawFetch(
+    path,
+    { ...init, headers },
+    { withAuth: auth, withCredentials: credentials },
+  )
+
+  if (res.status === 401 && auth && retryOn401) {
+    const renewed = await refreshSession()
+    if (renewed) {
+      res = await rawFetch(
+        path,
+        { ...init, headers },
+        { withAuth: true, withCredentials: credentials },
+      )
+    }
+  }
+
+  if (!res.ok) {
+    throw await parseError(res)
+  }
+
+  if (res.status === 204) {
+    return undefined as T
+  }
+
+  return (await res.json()) as T
+}
+
+async function apiText(path: string, retryOn401 = true): Promise<string> {
+  let res = await rawFetch(path, { method: 'GET' }, { withAuth: true })
+
+  if (res.status === 401 && retryOn401) {
+    const renewed = await refreshSession()
+    if (renewed) {
+      res = await rawFetch(path, { method: 'GET' }, { withAuth: true })
+    }
+  }
+
+  if (!res.ok) {
+    throw await parseError(res)
+  }
+
+  return res.text()
+}
+
+export async function probeHealth(signal?: AbortSignal): Promise<HealthProbeResult> {
+  const start = performance.now()
+  try {
+    const res = await fetch(`${API_BASE_URL}/health`, {
+      method: 'GET',
+      cache: 'no-store',
       signal,
     })
+    const latencyMs = Math.max(1, Math.round(performance.now() - start))
+    if (!res.ok) {
+      return {
+        ok: false,
+        latencyMs: null,
+        timestamp: Date.now(),
+        error: `HTTP ${res.status}`,
+      }
+    }
+    return {
+      ok: true,
+      latencyMs,
+      timestamp: Date.now(),
+    }
   } catch (err) {
-    if (err instanceof DOMException && err.name === 'AbortError') throw err
-    throw new ApiError(0, 'No se pudo conectar con el servidor')
+    if (err instanceof DOMException && err.name === 'AbortError') {
+      throw err
+    }
+    return {
+      ok: false,
+      latencyMs: null,
+      timestamp: Date.now(),
+      error: 'Sin respuesta del servidor',
+    }
   }
 }
 
-export async function request<T>(path: string, options: RequestOptions = {}): Promise<T> {
-  let res = await send(path, options)
+export async function refreshSession(): Promise<string | null> {
+  if (inflightRefresh) return inflightRefresh
+  inflightRefresh = (async () => {
+    try {
+      const res = await rawFetch('/auth/web/refresh', { method: 'POST' }, { withCredentials: true })
+      if (!res.ok) {
+        setSession(null)
+        return null
+      }
+      const session = (await res.json()) as WebSession
+      setSession(session)
+      return session.access
+    } catch {
+      return null
+    } finally {
+      inflightRefresh = null
+    }
+  })()
+  return inflightRefresh
+}
 
-  // Un 401 con token caducado se arregla renovando la sesión; se reintenta una sola vez.
-  if (res.status === 401 && options.auth !== false && refresher) {
-    const token = await refresher()
-    if (token) res = await send(path, options)
+export async function webLogin(payload: Credentials): Promise<WebSession> {
+  const session = await apiJson<WebSession>(
+    '/auth/web/login',
+    {
+      method: 'POST',
+      body: JSON.stringify({
+        email: payload.email.trim().toLowerCase(),
+        password: payload.password,
+      }),
+    },
+    { auth: false, credentials: true, retryOn401: false },
+  )
+  setSession(session)
+  return session
+}
+
+export async function webRegister(payload: Credentials): Promise<WebSession> {
+  const session = await apiJson<WebSession>(
+    '/auth/web/register',
+    {
+      method: 'POST',
+      body: JSON.stringify({
+        email: payload.email.trim().toLowerCase(),
+        password: payload.password,
+      }),
+    },
+    { auth: false, credentials: true, retryOn401: false },
+  )
+  setSession(session)
+  return session
+}
+
+export async function webLogout(): Promise<void> {
+  try {
+    await rawFetch('/auth/web/logout', { method: 'POST' }, { withCredentials: true })
+  } finally {
+    setSession(null)
   }
+}
 
-  if (!res.ok) throw new ApiError(res.status, await readDetail(res))
-  if (res.status === 204) return undefined as T
-  return (options.text ? await res.text() : await res.json()) as T
+export function fetchPlans(): Promise<PlanOut[]> {
+  return apiJson<PlanOut[]>('/plans', { method: 'GET' }, { auth: false, retryOn401: false })
+}
+
+export function fetchMe(): Promise<Me> {
+  return apiJson<Me>('/me', { method: 'GET' })
+}
+
+export function fetchUsage(days = 30): Promise<UsageDayOut[]> {
+  return apiJson<UsageDayOut[]>(`/me/usage?days=${days}`, { method: 'GET' })
+}
+
+export function fetchDevices(): Promise<DeviceOut[]> {
+  return apiJson<DeviceOut[]>('/me/devices', { method: 'GET' })
+}
+
+export function fetchPurchases(): Promise<PurchaseOut[]> {
+  return apiJson<PurchaseOut[]>('/purchases', { method: 'GET' })
+}
+
+export function createPurchase(payload: PurchaseIn): Promise<PurchaseOut> {
+  return apiJson<PurchaseOut>('/purchases', {
+    method: 'POST',
+    body: JSON.stringify(payload),
+  })
+}
+
+export function cancelPurchase(requestId: number): Promise<PurchaseOut> {
+  return apiJson<PurchaseOut>(`/purchases/${requestId}`, {
+    method: 'DELETE',
+  })
+}
+
+export function fetchProtocols(): Promise<ProtocolOption[]> {
+  return apiJson<ProtocolOption[]>('/connection/protocols', { method: 'GET' })
+}
+
+export function fetchTunnelConf(
+  protocol: 'amneziawg' | 'wireguard',
+  device: string,
+): Promise<string> {
+  const safeDevice = encodeURIComponent(device.trim() || 'web')
+  return apiText(`/connection/${protocol}?device=${safeDevice}`)
+}
+
+export function fetchIkev2Config(device: string): Promise<Ikev2Config> {
+  const safeDevice = encodeURIComponent(device.trim() || 'web')
+  return apiJson<Ikev2Config>(`/connection/ikev2?device=${safeDevice}`, { method: 'GET' })
+}
+
+export function revokeDevice(device: string): Promise<{ device: string; revoked: boolean }> {
+  const safeDevice = encodeURIComponent(device)
+  return apiJson<{ device: string; revoked: boolean }>(
+    `/connection/revoke?device=${safeDevice}`,
+    { method: 'POST' },
+  )
 }
