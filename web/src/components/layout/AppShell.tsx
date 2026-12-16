@@ -10,7 +10,7 @@ export function AppShell() {
   const status = useAuthStatus()
 
   return (
-    <div className="flex min-h-dvh flex-col">
+    <div className="flex min-h-dvh flex-col overflow-x-clip">
       <header className="sticky top-0 z-20 px-3 pt-3">
         <div className="mx-auto flex h-14 max-w-6xl items-center justify-between rounded-full border border-line bg-panel/85 pr-2 pl-5 backdrop-blur">
           <Link to="/" aria-label="VPN Max, ir al inicio" className="rounded-full">
