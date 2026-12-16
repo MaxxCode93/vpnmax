@@ -1,0 +1,57 @@
+name: Web
+
+# Compila la web en GitHub (no se compila en el sandbox de la IA).
+# Cada ejecución sube vpnmax-web-dist-<sha>.zip como artefacto: es la "compilación" de esa versión.
+on:
+  push:
+    branches: [main]
+    paths: ['web/**', '.github/workflows/web.yml']
+  pull_request:
+    paths: ['web/**', '.github/workflows/web.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: web-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: web
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          # Cuando exista web/package-lock.json, añadir:
+          # cache: npm
+          # cache-dependency-path: web/package-lock.json
+
+      - name: Instalar dependencias
+        run: |
+          if [ -f package-lock.json ]; then npm ci; else npm install; fi
+
+      - name: Tipos
+        run: npm run typecheck
+
+      - name: Lint
+        run: npm run lint
+
+      - name: Tests
+        run: npm test
+
+      - name: Compilar
+        run: npm run build
+
+      - name: Subir compilación
+        uses: actions/upload-artifact@v4
+        with:
+          name: vpnmax-web-dist-${{ github.sha }}
+          path: web/dist
+          retention-days: 30

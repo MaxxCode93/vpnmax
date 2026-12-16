@@ -1,0 +1,68 @@
+@import 'tailwindcss';
+
+/*
+ * Tokens de "tinta y señal", copiados de la app Android
+ * (app/src/main/java/cu/maxwell/vpnmax/ui/theme/Theme.kt). Si cambian allí, cambian aquí.
+ * Un solo color de señal (lima) significa "protegido / todo bien".
+ */
+@theme {
+  --color-ink: #07080a;
+  --color-panel: #101215;
+  --color-panel-hi: #171a20;
+  --color-line: #242933;
+  --color-line-soft: #1a1e26;
+  --color-slate: #2b3550;
+
+  --color-signal: #b6f23b;
+  --color-on-signal: #0b1203;
+  --color-coral: #ff6a55;
+  --color-amber: #ffb547;
+  --color-ice: #8fd3ff;
+
+  --color-fg: #f4f6f8;
+  --color-muted: #9097a6;
+  --color-faint: #5d6575;
+
+  --font-sans: 'Schibsted Grotesk Variable', ui-sans-serif, system-ui, sans-serif;
+  --font-mono: 'Martian Mono Variable', ui-monospace, 'SFMono-Regular', monospace;
+
+  --radius-xs: 8px;
+  --radius-sm: 12px;
+  --radius-md: 18px;
+  --radius-lg: 24px;
+  --radius-xl: 30px;
+
+  --animate-pulse-signal: pulse-signal 2.4s ease-out infinite;
+
+  @keyframes pulse-signal {
+    0% {
+      box-shadow: 0 0 0 0 color-mix(in srgb, var(--color-signal) 55%, transparent);
+    }
+    70%,
+    100% {
+      box-shadow: 0 0 0 10px transparent;
+    }
+  }
+}
+
+@layer base {
+  :root {
+    color-scheme: dark;
+  }
+
+  html {
+    background-color: var(--color-ink);
+  }
+
+  body {
+    background-color: var(--color-ink);
+    color: var(--color-fg);
+    font-family: var(--font-sans);
+    -webkit-font-smoothing: antialiased;
+  }
+
+  ::selection {
+    background-color: var(--color-signal);
+    color: var(--color-on-signal);
+  }
+}

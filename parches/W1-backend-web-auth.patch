@@ -1,0 +1,140 @@
+diff --git a/backend/.env.example b/backend/.env.example
+index ffae4e0..65c38df 100644
+--- a/backend/.env.example
++++ b/backend/.env.example
+@@ -23,2 +23,5 @@ SUPPORT_EMAIL=
+ # --- Web (CORS). Separar con comas; en desarrollo añadir http://localhost:5173
+ WEB_ORIGINS=https://vpnmax.rhasoft.tech
++
++# SameSite de la cookie de sesión web: lax (mismo sitio) | none (solo pruebas desde otro sitio)
++WEB_COOKIE_SAMESITE=lax
+diff --git a/backend/app/config.py b/backend/app/config.py
+index 2c759c0..d26501f 100644
+--- a/backend/app/config.py
++++ b/backend/app/config.py
+@@ -28,4 +28,7 @@ class Settings(BaseSettings):
+     # En desarrollo añadir http://localhost:5173
+     web_origins: str = "https://vpnmax.rhasoft.tech"
++    # SameSite de la cookie de sesión de la web. "lax" mientras web y API sean del mismo sitio
++    # (vpnmax.rhasoft.tech y api.rhasoft.tech). Solo "none" si se prueba desde otro sitio.
++    web_cookie_samesite: str = "lax"
+ 
+     # Correo saliente (el servidor de correo del VPS). Sin smtp_host no se envía nada.
+diff --git a/backend/app/main.py b/backend/app/main.py
+index 5cb89f3..08fea79 100644
+--- a/backend/app/main.py
++++ b/backend/app/main.py
+@@ -6,5 +6,5 @@ from fastapi.middleware.cors import CORSMiddleware
+ from .config import settings
+ from .db import Base, engine
+-from .routers import account, auth, connection, purchases
++from .routers import account, auth, connection, purchases, web_auth
+ from .admin_web import router as admin_router
+ 
+@@ -29,4 +29,5 @@ app.add_middleware(
+ 
+ app.include_router(auth.router)
++app.include_router(web_auth.router)
+ app.include_router(account.router)
+ app.include_router(connection.router)
+diff --git a/backend/app/routers/web_auth.py b/backend/app/routers/web_auth.py
+new file mode 100644
+index 0000000..312867c
+--- /dev/null
++++ b/backend/app/routers/web_auth.py
+@@ -0,0 +1,95 @@
++"""Sesión para la web (vpnmax.rhasoft.tech).
++
++La app Android guarda los tokens en el teléfono y usa /auth/*. Un navegador no debe dejar el token
++de refresco donde pueda leerlo un script, así que aquí el refresh viaja en una cookie HttpOnly y al
++JSON solo llega el access token (corto). La lógica de /auth/* se reutiliza tal cual (incluidos los
++límites de intentos): este módulo solo cambia cómo se entregan los tokens.
++"""
++from fastapi import APIRouter, Depends, HTTPException, Request, Response
++from fastapi.security import HTTPAuthorizationCredentials
++from pydantic import BaseModel
++from sqlalchemy.orm import Session
++
++from ..config import settings
++from ..db import get_db
++from ..schemas import Credentials, TokenPair
++from . import auth as app_auth
++
++router = APIRouter(prefix="/auth/web", tags=["auth-web"])
++
++COOKIE_NAME = "vpnmax_refresh"
++COOKIE_PATH = "/auth/web"
++
++
++class WebSession(BaseModel):
++    access: str
++    # Segundos de vida del access token: la web lo renueva un poco antes de que caduque.
++    expires_in: int
++
++
++def _require_web_origin(request: Request) -> None:
++    """Defensa CSRF: estas rutas usan la cookie, así que solo aceptan peticiones hechas desde la web."""
++    allowed = {o.strip() for o in settings().web_origins.split(",") if o.strip()}
++    if request.headers.get("origin") not in allowed:
++        raise HTTPException(status_code=403, detail="Origen no permitido")
++
++
++def _cookie_options() -> dict:
++    return {
++        "path": COOKIE_PATH,
++        "secure": True,
++        "httponly": True,
++        "samesite": settings().web_cookie_samesite,
++    }
++
++
++def _session(response: Response, pair: TokenPair) -> WebSession:
++    cfg = settings()
++    response.set_cookie(
++        COOKIE_NAME,
++        pair.refresh,
++        max_age=cfg.refresh_token_days * 86400,
++        **_cookie_options(),
++    )
++    response.headers["Cache-Control"] = "no-store"
++    return WebSession(access=pair.access, expires_in=cfg.access_token_minutes * 60)
++
++
++@router.post("/register", response_model=WebSession, status_code=201)
++def register(
++    request: Request,
++    response: Response,
++    payload: Credentials,
++    db: Session = Depends(get_db),
++):
++    _require_web_origin(request)
++    return _session(response, app_auth.register(request, payload, db))
++
++
++@router.post("/login", response_model=WebSession)
++def login(
++    request: Request,
++    response: Response,
++    payload: Credentials,
++    db: Session = Depends(get_db),
++):
++    _require_web_origin(request)
++    return _session(response, app_auth.login(payload, db))
++
++
++@router.post("/refresh", response_model=WebSession)
++def refresh(request: Request, response: Response, db: Session = Depends(get_db)):
++    _require_web_origin(request)
++    token = request.cookies.get(COOKIE_NAME)
++    if not token:
++        raise HTTPException(status_code=401, detail="Sin sesión")
++    pair = app_auth.refresh(HTTPAuthorizationCredentials(scheme="Bearer", credentials=token), db)
++    return _session(response, pair)
++
++
++@router.post("/logout", status_code=204)
++def logout(request: Request):
++    _require_web_origin(request)
++    response = Response(status_code=204)
++    response.delete_cookie(COOKIE_NAME, **_cookie_options())
++    return response

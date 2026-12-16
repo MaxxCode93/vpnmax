@@ -1,0 +1,62 @@
+diff --git a/backend/app/main.py b/backend/app/main.py
+index 08fea79..3bf0b43 100644
+--- a/backend/app/main.py
++++ b/backend/app/main.py
+@@ -6,5 +6,5 @@ from fastapi.middleware.cors import CORSMiddleware
+ from .config import settings
+ from .db import Base, engine
+-from .routers import account, auth, connection, purchases, web_auth
++from .routers import account, auth, connection, devices, purchases, web_auth
+ from .admin_web import router as admin_router
+ 
+@@ -31,4 +31,5 @@ app.include_router(auth.router)
+ app.include_router(web_auth.router)
+ app.include_router(account.router)
++app.include_router(devices.router)
+ app.include_router(connection.router)
+ app.include_router(purchases.router)
+diff --git a/backend/app/routers/devices.py b/backend/app/routers/devices.py
+new file mode 100644
+index 0000000..7bf27fc
+--- /dev/null
++++ b/backend/app/routers/devices.py
+@@ -0,0 +1,39 @@
++"""Dispositivos de la cuenta, para la pantalla "Tu cuenta" de la web."""
++from fastapi import APIRouter, Depends
++from pydantic import BaseModel
++from sqlalchemy import select
++from sqlalchemy.orm import Session
++
++from ..db import get_db
++from ..models import Device, User
++from .account import current_user
++
++router = APIRouter(prefix="/me", tags=["devices"])
++
++
++class DeviceOut(BaseModel):
++    name: str
++    platform: str
++    # IP fija del dispositivo dentro del túnel. Las claves nunca se exponen.
++    wg_ip: str | None = None
++    created_at: str
++    # Si tiene fecha, el dispositivo está revocado y ya no cuenta contra el límite del plan.
++    revoked_at: str | None = None
++
++
++@router.get("/devices", response_model=list[DeviceOut])
++def devices(user: User = Depends(current_user), db: Session = Depends(get_db)):
++    rows = db.scalars(
++        select(Device).where(Device.user_id == user.id).order_by(Device.created_at.desc())
++    ).all()
++    # Las fechas se guardan en UTC "ingenuo": se declara la zona, igual que en /me.
++    return [
++        DeviceOut(
++            name=d.name,
++            platform=d.platform,
++            wg_ip=d.wg_ip,
++            created_at=d.created_at.isoformat() + "Z",
++            revoked_at=d.revoked_at.isoformat() + "Z" if d.revoked_at else None,
++        )
++        for d in rows
++    ]

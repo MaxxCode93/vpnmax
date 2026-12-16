@@ -1,0 +1,50 @@
+diff --git a/backend/.env.example b/backend/.env.example
+index eda2cec..51aa5b9 100644
+--- a/backend/.env.example
++++ b/backend/.env.example
+@@ -3,2 +3,5 @@ DATABASE_URL=mysql+pymysql://vpnmax:CHANGE_ME@127.0.0.1:3306/vpnmax
+ ADMIN_NOTIFY_EMAIL=
+ SUPPORT_EMAIL=
++
++# --- Web (CORS). Separar con comas; en desarrollo añadir http://localhost:5173
++WEB_ORIGINS=https://vpnmax.rhasoft.tech
+diff --git a/backend/app/config.py b/backend/app/config.py
+index 5179842..3d75fcb 100644
+--- a/backend/app/config.py
++++ b/backend/app/config.py
+@@ -25,4 +25,8 @@ class Settings(BaseSettings):
+     admin_password_file: str = "/opt/vpnmax/admin.hash"
+ 
++    # Orígenes de la web que pueden llamar a la API desde el navegador (separados por comas).
++    # En desarrollo añadir http://localhost:5173
++    web_origins: str = "https://vpnmax.rhasoft.tech"
++
+     # Correo saliente (el servidor de correo del VPS). Sin smtp_host no se envía nada.
+     smtp_host: str = ""
+diff --git a/backend/app/main.py b/backend/app/main.py
+index dd07743..5cb89f3 100644
+--- a/backend/app/main.py
++++ b/backend/app/main.py
+@@ -2,5 +2,7 @@ from contextlib import asynccontextmanager
+ 
+ from fastapi import FastAPI
++from fastapi.middleware.cors import CORSMiddleware
+ 
++from .config import settings
+ from .db import Base, engine
+ from .routers import account, auth, connection, purchases
+@@ -16,4 +18,14 @@ async def lifespan(app: FastAPI):
+ app = FastAPI(title="VPN Max API", version="0.1.0", lifespan=lifespan)
+ 
++# La web (vpnmax.rhasoft.tech) llama a esta API desde otro origen. Solo se permiten los
++# orígenes de WEB_ORIGINS (separados por comas). La app Android no usa CORS.
++app.add_middleware(
++    CORSMiddleware,
++    allow_origins=[o.strip() for o in settings().web_origins.split(",") if o.strip()],
++    allow_credentials=True,
++    allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE"],
++    allow_headers=["Authorization", "Content-Type"],
++)
++
+ app.include_router(auth.router)
+ app.include_router(account.router)
