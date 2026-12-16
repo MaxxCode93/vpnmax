@@ -30,3 +30,7 @@ keystore.properties
 __pycache__/
 *.pyc
 .pytest_cache/
+
+# Web: dependencias y compilacion local
+web/node_modules/
+web/dist/

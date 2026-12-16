@@ -29,9 +29,8 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
-          # Cuando exista web/package-lock.json, añadir:
-          # cache: npm
-          # cache-dependency-path: web/package-lock.json
+          cache: npm
+          cache-dependency-path: web/package-lock.json
 
       - name: Instalar dependencias
         run: |
@@ -43,8 +42,8 @@ jobs:
       - name: Lint
         run: npm run lint
 
-      - name: Tests
-        run: npm test
+      # Sin pruebas unitarias de la web por ahora (las del backend viven en backend/tests).
+      # Si se añaden (vitest), reactivar aqui:  - name: Tests / run: npm test
 
       - name: Compilar
         run: npm run build
