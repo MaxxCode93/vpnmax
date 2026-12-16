@@ -15,7 +15,11 @@ interface VpnEngine {
     /** `true` mientras el túnel está arriba. */
     val isUp: StateFlow<Boolean>
 
-    /** Sube el túnel con la configuración que devuelve la API. Lanza si no se puede. */
+    /**
+     * Sube el túnel con la configuración que devuelve la API. Lanza si no se puede.
+     * Si el motor necesita el permiso del sistema, lanza [VpnConsentRequired]: la pantalla muestra
+     * ese diálogo y vuelve a llamar a `connect` con la misma config.
+     */
     @Throws(Exception::class)
     fun connect(rawConfig: String)
 

@@ -13,6 +13,8 @@ from ..awg import (
     wireguard_ip,
 )
 from ..config import settings
+from ..ikev2 import build_config as build_ikev2_config
+from ..ikev2 import ikev2_enabled, new_credentials
 from ..db import get_db
 from ..models import Device, Plan, Subscription, UsageDaily, User
 from ..ovpn import build_profile
@@ -129,7 +131,7 @@ def _internal(request: Request) -> None:
         raise HTTPException(status_code=401, detail="Token interno inválido")
 
 
-PROTOCOLS = ("amneziawg", "wireguard")
+PROTOCOLS = ("amneziawg", "wireguard", "ikev2")
 
 
 @router.get("/protocols")
@@ -138,6 +140,8 @@ def protocols(user: User = Depends(current_user)):
     out = [{"id": "amneziawg", "name": "AmneziaWG"}]
     if wireguard_enabled():
         out.append({"id": "wireguard", "name": "WireGuard"})
+    if ikev2_enabled():
+        out.append({"id": "ikev2", "name": "IKEv2"})
     return out
 
 
@@ -238,6 +242,22 @@ def wireguard(
     return _config_response(build_wireguard_config(row, user.email), device)
 
 
+@router.get("/ikev2")
+def ikev2(
+    device: str = "android",
+    user: User = Depends(current_user),
+    db: Session = Depends(get_db),
+):
+    """Datos del perfil IKEv2 del mismo dispositivo (JSON). Crea sus credenciales EAP la primera vez."""
+    if not ikev2_enabled():
+        raise HTTPException(status_code=503, detail="Este modo de conexión no está disponible")
+    row = _device_for_config(user, device, db)
+    if not row.ikev2_user or not row.ikev2_password:
+        row.ikev2_user, row.ikev2_password = new_credentials()
+        db.commit()
+    return build_ikev2_config(row)
+
+
 @router.get("/peers")
 def peers(request: Request, proto: str = "amneziawg", db: Session = Depends(get_db)):
     """Peers que deben estar en la interfaz del modo (`awg0` o `wg0`): solo planes activos, sin vencer y con saldo."""
@@ -245,6 +265,8 @@ def peers(request: Request, proto: str = "amneziawg", db: Session = Depends(get_
     if proto not in PROTOCOLS:
         raise HTTPException(status_code=400, detail="Protocolo desconocido")
     if proto == "wireguard" and not wireguard_enabled():
+        return []
+    if proto == "ikev2" and not ikev2_enabled():
         return []
     out = []
     subs = db.scalars(
@@ -260,9 +282,20 @@ def peers(request: Request, proto: str = "amneziawg", db: Session = Depends(get_
             select(Device).where(
                 Device.user_id == user.id,
                 Device.revoked_at.is_(None),
-                Device.wg_public_key.is_not(None),
+                (Device.ikev2_user.is_not(None) if proto == "ikev2" else Device.wg_public_key.is_not(None)),
             )
         ).all():
+            if proto == "ikev2":
+                # strongSwan carga estas credenciales en su archivo de secretos (solo con token interno).
+                out.append(
+                    {
+                        "username": device.ikev2_user,
+                        "password": device.ikev2_password,
+                        "email": user.email,
+                        "device": device.name,
+                    }
+                )
+                continue
             out.append(
                 {
                     "public_key": device.wg_public_key,

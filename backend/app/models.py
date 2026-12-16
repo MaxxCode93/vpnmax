@@ -71,6 +71,9 @@ class Device(Base):
     wg_private_key: Mapped[str | None] = mapped_column(String(90), nullable=True)
     wg_public_key: Mapped[str | None] = mapped_column(String(90), nullable=True)
     wg_ip: Mapped[str | None] = mapped_column(String(20), nullable=True)
+    # IKEv2: credenciales EAP propias del dispositivo (strongSwan las necesita en claro)
+    ikev2_user: Mapped[str | None] = mapped_column(String(40), nullable=True)
+    ikev2_password: Mapped[str | None] = mapped_column(String(64), nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
     revoked_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
 

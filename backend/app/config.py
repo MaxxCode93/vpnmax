@@ -25,6 +25,9 @@ class Settings(BaseSettings):
     wg_port: int = 51820
     wg_subnet: str = "10.66.67"
     wg_server_public_key: str = ""
+    # IKEv2/IPsec (strongSwan). El modo se oculta mientras falte la dirección o la CA.
+    ikev2_server: str = ""
+    ikev2_ca_file: str = "/opt/vpnmax/ikev2-ca.pem"
     internal_token: str = "cambiar-en-produccion"
     admin_username: str = "admin"
     admin_password_hash: str = ""

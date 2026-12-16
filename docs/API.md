@@ -14,10 +14,11 @@ Base: `https://api.rhasoft.tech` · Autenticación: `Authorization: Bearer <acce
 | GET | `/purchases` | mis últimas 20 solicitudes (`pending/approved/rejected/cancelled`) |
 | DELETE | `/purchases/{id}` | cancelar mi solicitud pendiente |
 | GET | `/connection/profile?device=android` | `.ovpn` del dispositivo |
-| GET | `/connection/protocols` | modos de conexión disponibles: `[{"id","name"}]` (siempre `amneziawg`; `wireguard` solo si el servidor lo tiene listo) |
+| GET | `/connection/protocols` | modos de conexión disponibles: `[{"id","name"}]` (siempre `amneziawg`; `wireguard` y `ikev2` solo si el servidor los tiene listos) |
 | GET | `/connection/amneziawg?device=android` | config AmneziaWG (claves e IP fija; crea el dispositivo la primera vez) |
 | GET | `/connection/wireguard?device=android` | config WireGuard estándar del **mismo** dispositivo (mismas claves, subred `10.66.67.x`, sin ofuscación) · 503 si el modo no está listo |
-| GET | `/connection/peers?proto=amneziawg\|wireguard` | interno (`X-Internal-Token`): peers que deben existir en `awg0` o `wg0` |
+| GET | `/connection/ikev2?device=android` | perfil IKEv2 del **mismo** dispositivo, en JSON: `server`, `identity`, `username`, `password` (EAP-MSCHAPv2) y `ca_pem`. 503 si el modo no está listo (`IKEV2_SERVER` + CA) |
+| GET | `/connection/peers?proto=amneziawg\|wireguard\|ikev2` | interno (`X-Internal-Token`): peers de `awg0`/`wg0`, o credenciales EAP (`username`, `password`, `email`, `device`) para strongSwan |
 | POST | `/connection/revoke?device=android` | corta ese dispositivo |
 
 Contraseñas: **argon2id**. Tokens: JWT HS256 con `sub`, `typ`, `exp`. El password nunca se guarda en la app.

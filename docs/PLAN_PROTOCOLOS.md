@@ -174,10 +174,35 @@ Rama: `feature/multiprotocolo`.
 - Aceptación: conecta por TCP 443 y UDP; la cuota se corta; el APK crece lo mínimo medido y documentado aquí.
 
 ### Fase 3 — IKEv2 nativo (Android 11+)
-- [ ] Servidor strongSwan (cert del servidor + EAP o certificados de cliente) y medición de consumo.
-- [ ] App: `Ikev2VpnProfile` vía `VpnManager`; ocultar el modo en Android < 11.
-- [ ] Ojo: es **otro** mecanismo de VPN del sistema (no `VpnService`); revisar cómo se obtiene estado y tráfico.
-- Aceptación: conecta en Android 11+, **0 KB** extra, cuota respetada.
+- [x] **Backend** (hecho, 27 tests): `GET /connection/ikev2` (JSON `server`, `identity`, `username`, `password`, `ca_pem`),
+  `ikev2` en `/connection/protocols` solo si `IKEV2_SERVER` **y** el archivo de la CA existen, y
+  `GET /connection/peers?proto=ikev2` (usuario + contraseña EAP por dispositivo). Columnas nuevas `devices.ikev2_user`
+  e `ikev2_password` (ALTER en `seed.py`; la contraseña va en claro porque strongSwan la necesita en su archivo de secretos).
+- [x] **App** (escrita, **sin compilar**): `Ikev2Engine` (`Ikev2VpnProfile` + `VpnManager`), `VpnProtocol.IKEV2` con
+  `isSupported()` (Android 11+ y `FEATURE_IPSEC_TUNNELS`), `VpnStopReceiver`, flujo de consentimiento del sistema
+  (`VpnConsentRequired`). **0 KB** de librerías nuevas.
+- [ ] **Servidor** (§7b, manual): strongSwan, CA propia, sincronización de credenciales y **medición de consumo**.
+- [ ] Compilar, medir APK (debe seguir igual) y probar en un móvil con Android 11+.
+- Aceptación: conecta en Android 11+, **0 KB** extra, cuota respetada (al agotarse se corta la sesión IKE).
+
+API de Android verificada en la documentación oficial (`Ikev2VpnProfile.Builder`, `VpnManager`):
+- `Builder(serverAddr, identity)`; `setAuthUsernamePassword(user, pass, serverRootCa)` = EAP-MSCHAPv2 (la CA es el
+  tercer parámetro, no hay setter aparte); `setBypassable` (por defecto `false`); `setMetered`; `build()` lanza
+  `IllegalArgumentException` si algo no es válido. Todo exige `PackageManager.FEATURE_IPSEC_TUNNELS`.
+- `VpnManager.provisionVpnProfile(profile)` devuelve `null` si el usuario ya aceptó, o un `Intent` del sistema que se
+  lanza con `startActivityForResult` (`RESULT_OK` = consentimiento). `startProvisionedVpnProfile()` está **obsoleto
+  desde API 33**; el reemplazo es `startProvisionedVpnProfileSession()`. `stopProvisionedVpnProfile()` baja el túnel.
+
+Decisiones y límites del modo IKEv2 (**no verificados en un dispositivo**, comprobar en la prueba):
+- Es una VPN **del sistema**, no un `VpnService`: no hay servicio propio. La notificación con **Detener** la publica
+  `Ikev2Engine` con un `BroadcastReceiver`; si el proceso muere con el túnel arriba, la notificación sigue y el botón
+  revive el proceso.
+- El estado se lee con una `NetworkCallback` de transporte VPN. Se asume que la red VPN aparece cuando IKE termina;
+  si no sube en 25 s se corta y se avisa (`TunnelTimeout`).
+- **El tráfico no se puede medir desde la app** (`traffic()` = `null`): con IKEv2 la pantalla oculta el mosaico de
+  tráfico y deja solo el de ping.
+- El selector ya tiene tres opciones; en pantallas muy estrechas puede quedar justo.
+- Android 8–10 no ve el modo (el selector lo omite aunque el servidor lo ofrezca).
 
 ### Fase 4 — Modo sigiloso (opcional, evaluar)
 - [ ] Decidir entre Shadowsocks / VLESS-Reality / Hysteria por **tamaño y eficacia** en la red real del usuario.
@@ -208,6 +233,45 @@ Rama: `feature/multiprotocolo`.
 
 Los mismos 5 pasos sirven de plantilla para cualquier interfaz futura.
 
+## 7b. Runbook del servidor para IKEv2 (Fase 3) — **manual, sin probar**
+
+> Escrito sin acceso al VPS: son los pasos y ajustes esperables de strongSwan, **no** una receta verificada. Hasta que
+> termine, **no** definir `IKEV2_SERVER` (el modo sigue oculto).
+
+1. **Paquetes y red:** `strongswan` + `strongswan-swanctl` (y `charon-systemd`). Abrir **UDP 500 y 4500**. Mismo
+   reenvío y NAT de salida que `awg0`, para la subred nueva **`10.66.68.0/24`** (pool de IKEv2).
+2. **CA propia y certificado del servidor** (con `pki`; RSA, que es lo más compatible con Android):
+   - CA: `pki --gen --type rsa --size 3072` y `pki --self --ca --lifetime 3650 ...` → guardar la CA en PEM en
+     **`/opt/vpnmax/ikev2-ca.pem`** (la API la lee de ahí; la ruta se cambia con `IKEV2_CA_FILE`).
+   - Servidor: certificado firmado por esa CA con **`--san <IKEV2_SERVER>`** (el mismo texto que irá en el `.env`) y
+     `--flag serverAuth`. Android compara `server` con el certificado: si no coinciden, no conecta.
+3. **`/etc/swanctl/conf.d/vpnmax.conf`** (esqueleto, ajustar):
+   ```
+   connections {
+     vpnmax {
+       version = 2
+       pools = vpnmax-pool
+       fragmentation = yes
+       local  { auth = pubkey; certs = server.pem; id = <IKEV2_SERVER> }
+       remote { auth = eap-mschapv2; eap_id = %any }
+       children { net { local_ts = 0.0.0.0/0 } }
+     }
+   }
+   pools { vpnmax-pool { addrs = 10.66.68.0/24; dns = 1.1.1.1, 9.9.9.9 } }
+   ```
+4. **Sincronización de credenciales:** una variante del script de peers que consulte
+   `GET /connection/peers?proto=ikev2` y regenere un archivo `secrets { eap-<usuario> { id = <usuario>; secret = "<clave>" } }`
+   (permisos 600) y ejecute `swanctl --load-creds`. A quien ya **no** venga en la lista hay que **terminarle la sesión
+   activa** (`swanctl --terminate --ike ...`), porque quitar el secreto no corta una sesión ya abierta.
+5. **Medición de consumo (imprescindible):** en cada pasada, leer los bytes por sesión (`swanctl --list-sas`; el
+   formato exacto **hay que verificarlo en la versión instalada**), asociarlos al usuario EAP → correo (los peers traen
+   `email`) y enviar la **diferencia** a `POST /connection/usage` con `X-Internal-Token`. Sin esto, IKEv2 permite
+   saltarse la cuota.
+6. En el `.env` de la API: `IKEV2_SERVER=<nombre o IP del certificado>` y, si hace falta, `IKEV2_CA_FILE`. Reiniciar
+   `vpnmax-api`. `/connection/protocols` debe listar `ikev2`.
+7. Probar con un móvil Android 11+: aceptar el diálogo de VPN, conectar, comprobar que el consumo sube y que al agotar
+   la cuota la sesión se corta.
+
 ## 8. Cómo medir el tamaño del APK (obligatorio en cada fase)
 
 ```bash
@@ -236,6 +300,8 @@ DataStore, dibujo propio en `Canvas` en vez de imágenes o Lottie.
   antes de publicar en Play.
 - El servidor se alcanza **por IP** (pin TLS y endpoint del túnel). La interfaz nunca muestra la IP: usa
   `ServerInfo.DISPLAY_NAME`.
+- IKEv2: el túnel **no** pasa por `VpnService`; no uses `VpnService.prepare` para este modo. Y una sola VPN activa a la
+  vez en Android: conectar IKEv2 con AmneziaWG arriba desplaza a uno de los dos (el selector se bloquea mientras hay túnel).
 - Hay un hook de sesión que pide **commit y push** al terminar; los commits terminan con las líneas de atribución
   que indique el entorno.
 
@@ -259,6 +325,8 @@ DataStore, dibujo propio en `Canvas` en vez de imágenes o Lottie.
 | 2026-12-15 | 1 | Plan maestro escrito | — |
 | 2026-12-16 | 1 | Código de la Fase 1 en `feature/multiprotocolo`: backend (`/connection/protocols`, `/connection/wireguard`, `peers?proto=`) con 19 tests pasando; app (`VpnProtocol`, `VpnEngine`, `VpnEngines`, `ProtocolStore`, `ProtocolSelector`, `StatusScreen`) | App **sin compilar**; falta medir APK, preparar `wg0` en el VPS (§7) y probar en móvil |
 | 2026-12-16 | 1 | **Fase 1 cerrada**: el dueño compiló, preparó `wg0` (§7), activó `WG_SERVER_PUBLIC_KEY` y probó los dos modos en móvil: todo funciona. Fusionado en `main` (`56eb454`) | Falta anotar el tamaño del APK. Siguiente: decidir Fase 2 (OpenVPN) o Fase 3 (IKEv2) |
+
+| 2026-12-16 | 3 | Código de la Fase 3 (IKEv2) en la rama `feature/ikev2`: backend (`/connection/ikev2`, `peers?proto=ikev2`, columnas EAP) con **27 tests pasando**; app (`Ikev2Engine`, `VpnStopReceiver`, consentimiento del sistema, mosaico de tráfico oculto) **sin compilar**. API de Android verificada en la documentación | Falta compilar, montar strongSwan y medición (§7b) y probar en Android 11+ |
 
 ## 12. Preguntas abiertas para el dueño
 

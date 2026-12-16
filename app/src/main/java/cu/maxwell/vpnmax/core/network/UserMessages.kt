@@ -1,5 +1,6 @@
 package cu.maxwell.vpnmax.core.network
 
+import cu.maxwell.vpnmax.core.vpn.TunnelTimeout
 import java.io.IOException
 import java.net.SocketTimeoutException
 import javax.net.ssl.SSLException
@@ -85,6 +86,10 @@ object UserMessages {
                     "Falta la configuración del túnel. Inténtalo de nuevo."
                 else -> "No se pudo establecer el túnel. Inténtalo de nuevo."
             }
+            is TunnelTimeout ->
+                "No se pudo establecer la conexión en este modo. Revisa tu internet o prueba otro modo."
+            is SecurityException ->
+                "Android no autorizó la VPN. Acepta el permiso para conectar."
             is BadConfigException, is IllegalStateException ->
                 "La configuración recibida no es válida. Avisa al administrador."
             else -> forApi(exc)
