@@ -296,7 +296,7 @@ systemctl daemon-reload
 systemctl enable --now vpnmax-api
 
 # Crea las tablas, las columnas nuevas y tres planes de ejemplo (1/3/5 GB). Se puede repetir.
-sudo -u vpnmax /opt/vpnmax/backend/.venv/bin/python -m app.seed
+cd /opt/vpnmax/backend && sudo -u vpnmax .venv/bin/python -m app.seed   # desde esa carpeta, si no no encuentra el módulo "app"
 
 # Comprobación: debe responder {"status":"ok"}
 curl -s http://127.0.0.1:8000/health
