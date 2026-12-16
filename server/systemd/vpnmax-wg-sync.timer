@@ -1,0 +1,10 @@
+[Unit]
+Description=VPN Max: sincronizacion de peers de wg0 cada minuto
+
+[Timer]
+OnBootSec=40
+OnUnitActiveSec=60
+Unit=vpnmax-wg-sync.service
+
+[Install]
+WantedBy=timers.target

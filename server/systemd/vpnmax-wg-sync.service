@@ -1,0 +1,7 @@
+[Unit]
+Description=VPN Max: sincroniza peers de wg0 (WireGuard) y contabiliza consumo
+After=network-online.target wg-quick@wg0.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/python3 /opt/vpnmax/wg-sync.py

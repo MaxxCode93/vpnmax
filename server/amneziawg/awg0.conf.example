@@ -1,0 +1,22 @@
+# AmneziaWG — ejemplo para /etc/amnezia/amneziawg/awg0.conf  (chmod 600)
+# <PRIVATE_KEY> = contenido de /etc/amnezia/amneziawg/server.key
+# Los parámetros Jc/Jmin/... deben ser los MISMOS que AWG_PARAMS en el .env de la API.
+[Interface]
+Address = 10.66.66.1/24
+ListenPort = 4443
+PrivateKey = <PRIVATE_KEY>
+MTU = 1420
+Jc = 4
+Jmin = 40
+Jmax = 70
+S1 = 86
+S2 = 574
+H1 = 1234567
+H2 = 2345678
+H3 = 3456789
+H4 = 4567890
+PostUp = iptables -t nat -C POSTROUTING -s 10.66.66.0/24 -o eth0 -j MASQUERADE 2>/dev/null || iptables -t nat -A POSTROUTING -s 10.66.66.0/24 -o eth0 -j MASQUERADE
+PostUp = iptables -C FORWARD -i awg0 -o eth0 -j ACCEPT 2>/dev/null || iptables -A FORWARD -i awg0 -o eth0 -j ACCEPT
+PostUp = iptables -C FORWARD -i eth0 -o awg0 -m state --state RELATED,ESTABLISHED -j ACCEPT 2>/dev/null || iptables -A FORWARD -i eth0 -o awg0 -m state --state RELATED,ESTABLISHED -j ACCEPT
+PostDown = iptables -t nat -D POSTROUTING -s 10.66.66.0/24 -o eth0 -j MASQUERADE 2>/dev/null || true
+# Los peers los añade y quita solo el script /opt/vpnmax/awg-sync.py (timer cada 60 s).

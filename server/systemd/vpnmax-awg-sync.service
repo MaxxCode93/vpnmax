@@ -1,0 +1,7 @@
+[Unit]
+Description=VPN Max: sincroniza peers de awg0 y contabiliza consumo
+After=network-online.target awg-quick@awg0.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/python3 /opt/vpnmax/awg-sync.py

@@ -1,0 +1,25 @@
+[Unit]
+Description=VPN Max API (FastAPI/uvicorn, instalación nativa sin Docker)
+After=network-online.target mariadb.service
+Wants=network-online.target
+
+[Service]
+Type=exec
+User=vpnmax
+Group=vpnmax
+WorkingDirectory=/opt/vpnmax/backend
+Environment=PYTHONDONTWRITEBYTECODE=1
+Environment=PYTHONUNBUFFERED=1
+ExecStart=/opt/vpnmax/backend/.venv/bin/uvicorn app.main:app --host 127.0.0.1 --port 8000 --proxy-headers
+Restart=always
+RestartSec=3
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectSystem=full
+ProtectHome=yes
+ProtectKernelTunables=yes
+ProtectControlGroups=yes
+ReadOnlyPaths=/opt/vpnmax
+
+[Install]
+WantedBy=multi-user.target
