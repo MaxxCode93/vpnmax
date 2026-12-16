@@ -4,6 +4,7 @@ import {
   LogOut,
   QrCode,
   RefreshCw,
+  ShieldCheck,
   User,
 } from 'lucide-react'
 import { useCallback, useEffect, useState } from 'react'
@@ -11,6 +12,7 @@ import { AboutModal } from './components/ui/AboutModal'
 import { LogoM, StatusDot } from './components/ui/BrandMark'
 import { useHealthSonar } from './components/ui/LatencySonar'
 import { LegalModal, type LegalDocType } from './components/ui/LegalModal'
+import { AdminView } from './components/views/AdminView'
 import { AuthModal } from './components/views/AuthModal'
 import { ConectarView } from './components/views/ConectarView'
 import { CuentaView } from './components/views/CuentaView'
@@ -31,7 +33,7 @@ import {
 import { formatApiError } from './lib/api/errors'
 import type { DeviceOut, Me, PlanOut, PurchaseOut, UsageDayOut } from './lib/api/types'
 
-const TABS: Array<{ id: DashboardTab; label: string; Icon: typeof Activity }> = [
+const BASE_TABS: Array<{ id: DashboardTab; label: string; Icon: typeof Activity }> = [
   { id: 'estado', label: 'Estado', Icon: Activity },
   { id: 'planes', label: 'Planes', Icon: CreditCard },
   { id: 'conectar', label: 'Conectar', Icon: QrCode },
@@ -111,6 +113,10 @@ function AuthenticatedWorkspace({
     onLogoutDone()
   }
 
+  const visibleTabs = me?.is_admin
+    ? [...BASE_TABS, { id: 'admin' as const, label: 'Admin', Icon: ShieldCheck }]
+    : BASE_TABS
+
   return (
     <div
       className="min-h-dvh flex flex-col bg-[#07080A] text-[#F4F6F8]"
@@ -136,19 +142,25 @@ function AuthenticatedWorkspace({
 
         {/* Desktop Nav */}
         <nav className="hidden md:flex items-center gap-6 text-sm font-semibold">
-          {TABS.map(({ id, label }) => {
+          {visibleTabs.map(({ id, label, Icon }) => {
             const active = tab === id
+            const isAdminTab = id === 'admin'
             return (
               <button
                 key={id}
                 type="button"
                 onClick={() => setTab(id)}
-                className={`whitespace-nowrap pb-1 transition-colors cursor-pointer ${
+                className={`inline-flex items-center gap-1.5 whitespace-nowrap pb-1 transition-colors cursor-pointer ${
                   active
-                    ? 'border-b-2 border-[#B6F23B] text-[#B6F23B]'
-                    : 'border-b-2 border-transparent text-[#9097A6] hover:text-[#F4F6F8]'
+                    ? isAdminTab
+                      ? 'border-b-2 border-[#FFB547] text-[#FFB547]'
+                      : 'border-b-2 border-[#B6F23B] text-[#B6F23B]'
+                    : isAdminTab
+                      ? 'border-b-2 border-transparent text-[#FFB547]/80 hover:text-[#FFB547]'
+                      : 'border-b-2 border-transparent text-[#9097A6] hover:text-[#F4F6F8]'
                 }`}
               >
+                {isAdminTab && <Icon className="h-3.5 w-3.5" />}
                 {label}
               </button>
             )
@@ -175,6 +187,11 @@ function AuthenticatedWorkspace({
             <span className="font-mono text-[#F4F6F8] max-w-[180px] truncate">
               {me?.email ?? 'Cargando…'}
             </span>
+            {me?.is_admin && (
+              <span className="rounded-md bg-[#FFB547]/15 px-1.5 py-0.5 font-mono text-[10px] font-bold text-[#FFB547]">
+                Admin
+              </span>
+            )}
           </button>
 
           <button
@@ -267,7 +284,12 @@ function AuthenticatedWorkspace({
                 onRefreshAll={loadAccountData}
                 onLogout={handleLogout}
                 onOpenAbout={onOpenAbout}
+                onOpenAdmin={me.is_admin ? () => setTab('admin') : undefined}
               />
+            )}
+
+            {tab === 'admin' && me.is_admin && (
+              <AdminView me={me} onSyncParent={loadAccountData} />
             )}
           </>
         )}
@@ -276,17 +298,26 @@ function AuthenticatedWorkspace({
       {/* Mobile Bottom Navigation */}
       <nav
         aria-label="Navegación principal"
-        className="fixed bottom-0 inset-x-0 z-30 grid grid-cols-4 border-t border-[#1A1E26] bg-[#07080A]/95 backdrop-blur-md md:hidden"
+        className={`fixed bottom-0 inset-x-0 z-30 grid border-t border-[#1A1E26] bg-[#07080A]/95 backdrop-blur-md md:hidden ${
+          visibleTabs.length === 5 ? 'grid-cols-5' : 'grid-cols-4'
+        }`}
       >
-        {TABS.map(({ id, label, Icon }) => {
+        {visibleTabs.map(({ id, label, Icon }) => {
           const active = tab === id
+          const isAdminTab = id === 'admin'
           return (
             <button
               key={id}
               type="button"
               onClick={() => setTab(id)}
               className={`flex min-h-[54px] flex-col items-center justify-center gap-1 py-1.5 text-[11px] font-semibold cursor-pointer ${
-                active ? 'text-[#B6F23B]' : 'text-[#9097A6]'
+                active
+                  ? isAdminTab
+                    ? 'text-[#FFB547]'
+                    : 'text-[#B6F23B]'
+                  : isAdminTab
+                    ? 'text-[#FFB547]/75'
+                    : 'text-[#9097A6]'
               }`}
             >
               <Icon className="h-4 w-4" />

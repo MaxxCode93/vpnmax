@@ -40,6 +40,7 @@ export interface PurchaseOut {
 export interface Me {
   id: number
   email: string
+  is_admin?: boolean
   plan?: string | null
   expires_at?: string | null
   traffic_gb?: number | null

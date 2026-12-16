@@ -81,7 +81,7 @@ async function parseError(res: Response): Promise<ApiError> {
   return new ApiError(res.status, detail, false)
 }
 
-async function rawFetch(
+export async function rawFetch(
   path: string,
   init: RequestInit = {},
   options: { withCredentials?: boolean; withAuth?: boolean } = {},
@@ -105,7 +105,7 @@ async function rawFetch(
   return res
 }
 
-async function apiJson<T>(
+export async function apiJson<T>(
   path: string,
   init: RequestInit = {},
   options: { auth?: boolean; credentials?: boolean; retryOn401?: boolean } = {},
@@ -144,7 +144,7 @@ async function apiJson<T>(
   return (await res.json()) as T
 }
 
-async function apiText(path: string, retryOn401 = true): Promise<string> {
+export async function apiText(path: string, retryOn401 = true): Promise<string> {
   let res = await rawFetch(path, { method: 'GET' }, { withAuth: true })
 
   if (res.status === 401 && retryOn401) {

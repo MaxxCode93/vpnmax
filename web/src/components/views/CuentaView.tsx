@@ -4,6 +4,7 @@ import {
   Laptop,
   Loader2,
   LogOut,
+  ShieldCheck,
   Smartphone,
   Trash2,
 } from 'lucide-react'
@@ -20,6 +21,7 @@ export function CuentaView({
   onRefreshAll,
   onLogout,
   onOpenAbout,
+  onOpenAdmin,
 }: {
   me: Me
   devices: DeviceOut[]
@@ -27,6 +29,7 @@ export function CuentaView({
   onRefreshAll: () => Promise<void>
   onLogout: () => Promise<void>
   onOpenAbout: () => void
+  onOpenAdmin?: () => void
 }) {
   const [confirmDevice, setConfirmDevice] = useState<string | null>(null)
   const [revokingName, setRevokingName] = useState<string | null>(null)
@@ -102,7 +105,18 @@ export function CuentaView({
             </div>
           </div>
 
-          <div className="flex flex-wrap gap-2.5 pt-2">
+          {onOpenAdmin && (
+            <button
+              type="button"
+              onClick={onOpenAdmin}
+              className="w-full inline-flex items-center justify-center gap-2 rounded-xl border border-[#FFB547]/45 bg-[#FFB547]/10 py-2.5 text-xs font-bold text-[#FFB547] hover:bg-[#FFB547]/18 cursor-pointer"
+            >
+              <ShieldCheck className="h-4 w-4" />
+              Abrir panel de administración
+            </button>
+          )}
+
+          <div className="flex flex-wrap gap-2.5 pt-1">
             <button
               type="button"
               disabled={loggingOut}

@@ -14,7 +14,7 @@ import { DataRing } from '../ui/DataRing'
 import { LatencySonar, type useHealthSonar } from '../ui/LatencySonar'
 import { UsageChart } from '../ui/UsageChart'
 
-export type DashboardTab = 'estado' | 'planes' | 'conectar' | 'cuenta'
+export type DashboardTab = 'estado' | 'planes' | 'conectar' | 'cuenta' | 'admin'
 
 function derivePlanState(me: Me): {
   label: string
