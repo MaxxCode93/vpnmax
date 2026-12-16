@@ -1,4 +1,8 @@
-"""Lógica pura del script de sincronización IKEv2 (el formato de swanctl es el supuesto: contrastar en el VPS)."""
+"""Lógica pura del script de sincronización IKEv2.
+
+Las cabeceras de IKE SA y la línea `remote` son salida real de strongSwan 5.9.13; las líneas `in/out ... bytes`
+de la CHILD SA son el formato esperado, **sin contrastar** (hay que verlas con un móvil conectado).
+"""
 import importlib.util
 from pathlib import Path
 
@@ -10,7 +14,7 @@ spec.loader.exec_module(sync)
 SALIDA = """\
 vpnmax: #3, ESTABLISHED, IKEv2, 1a2b3c4d5e6f7a8b_i 9a8b7c6d5e4f3a2b_r*
   local  'vpn.ejemplo.test' @ 1.2.3.4[4500]
-  remote 'u1a2b3c' @ 5.6.7.8[4500] EAP: 'u1a2b3c' [10.66.68.1]
+  remote 'u1a2b3c' @ 5.6.7.8[4500] [10.66.68.1]
   AES_CBC-256/HMAC_SHA2_256_128/PRF_HMAC_SHA2_256/MODP_2048
   established 120s ago, rekeying in 13000s
   net: #5, reqid 1, INSTALLED, TUNNEL-in-UDP, ESP:AES_GCM_16-256
@@ -34,6 +38,11 @@ def test_parse_lee_solo_sesiones_establecidas_y_suma_in_out():
         {"id": "3", "user": "u1a2b3c", "bytes": 3500},
         {"id": "7", "user": "u9z9z9", "bytes": 400},
     ]
+
+
+def test_parse_si_la_version_añade_eap_manda_ese_usuario():
+    texto = "vpnmax: #1, ESTABLISHED, IKEv2, a_i b_r*\n  remote 'ike-id' @ 1.1.1.1[4500] EAP: 'usuario-eap' [10.66.68.1]\n"
+    assert sync.parse_sas(texto) == [{"id": "1", "user": "usuario-eap", "bytes": 0}]
 
 
 def test_parse_sin_sesiones():

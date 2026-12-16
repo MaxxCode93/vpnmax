@@ -10,8 +10,9 @@ Hermano de wg-sync.py para el modo IKEv2:
 Se ejecuta en el VPS (systemd timer vpnmax-ikev2-sync.timer). No toca la base de datos: habla con
 la API en 127.0.0.1:8000 con el token interno. Si la API falla, sale sin tocar los secretos.
 
-AVISO: el formato de `swanctl --list-sas` está escrito de memoria y sin probar contra el servidor
-real; `parse_sas` es lo primero que hay que contrastar con la salida de la versión instalada.
+Probado con strongSwan 5.9.13 (Ubuntu 24.04): cabecera de la IKE SA, línea `remote`, `--load-creds --clear`
+y `--terminate --ike-id`. SIN probar: las líneas `in/out ... bytes` de la CHILD SA (el entorno de pruebas no
+pudo instalar el túnel en el kernel). Contrástalas con `swanctl --list-sas` y un móvil conectado.
 """
 import json
 import os
@@ -27,8 +28,11 @@ PROTO = "ikev2"
 
 # Línea de una IKE SA (sin sangría):  vpnmax: #3, ESTABLISHED, IKEv2, ...
 IKE_RE = re.compile(r"^(\S+): #(\d+), (\S+),")
-# Datos del cliente:  remote 'u1a2b3' @ 5.6.7.8[4500] EAP: 'u1a2b3' [10.66.68.1]
-EAP_RE = re.compile(r"^\s+remote '([^']*)'.*?(?:EAP: '([^']*)')?")
+# Datos del cliente. En strongSwan 5.9 (probado) tras la autenticación EAP el id remoto ya es el usuario:
+#   remote 'u1a2b3' @ 5.6.7.8[4500] [10.66.68.1]
+# Algunas versiones añaden además  EAP: 'u1a2b3'  (si está, manda).
+REMOTE_RE = re.compile(r"^\s+remote '([^']*)'")
+EAP_RE = re.compile(r"EAP: '([^']*)'")
 # Contadores de una CHILD SA:  in  c1234567,   1234 bytes,    12 packets,  2s ago
 BYTES_RE = re.compile(r"^\s+(?:in|out)\s+c[0-9a-f]+,\s+(\d+) bytes")
 
@@ -67,9 +71,10 @@ def parse_sas(text: str) -> list[dict]:
             continue
         if current is None:
             continue
-        remote = EAP_RE.match(line)
+        remote = REMOTE_RE.match(line)
         if remote and current["user"] is None:
-            current["user"] = remote.group(2) or remote.group(1)
+            eap = EAP_RE.search(line)
+            current["user"] = eap.group(1) if eap else remote.group(1)
             continue
         counted = BYTES_RE.match(line)
         if counted:

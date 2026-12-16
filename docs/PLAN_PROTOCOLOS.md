@@ -235,7 +235,9 @@ Los mismos 5 pasos sirven de plantilla para cualquier interfaz futura.
 
 ## 7b. Runbook del servidor para IKEv2 (Fase 3) — **manual, sin probar**
 
-> Escrito sin acceso al VPS: son los pasos y ajustes esperables de strongSwan, **no** una receta verificada. Hasta que
+> **Atajo:** `sudo bash server/ikev2/instalar-ikev2.sh <IP> [--activar]` hace los pasos 1-4 (y la instalación del sync).
+> Escrito sin acceso al VPS; ver el aviso de la cabecera del script para qué se probó.
+> Los pasos de abajo son el detalle manual. Hasta que
 > termine, **no** definir `IKEV2_SERVER` (el modo sigue oculto).
 
 1. **Paquetes y red:** `strongswan` + `strongswan-swanctl` (y `charon-systemd`). Abrir **UDP 500 y 4500**. Mismo
@@ -269,8 +271,9 @@ Los mismos 5 pasos sirven de plantilla para cualquier interfaz futura.
    ```
    Qué hace: regenera `/etc/swanctl/conf.d/vpnmax-secrets.conf` (0600) y lo recarga solo si cambió, **termina las
    sesiones** de quien ya no está en la lista y manda a `/connection/usage` el delta de bytes por sesión.
-5. **Contrastar antes de fiarse:** el formato de `swanctl --list-sas` y las opciones `--load-creds --clear` y
-   `--terminate --ike-id` están escritos **de memoria**. Con un móvil conectado, compara `swanctl --list-sas` con el
+5. **Contrastar antes de fiarse:** probado en strongSwan 5.9.13 (conexión real entre dos SAs en un entorno de pruebas):
+   la cabecera de la IKE SA, la línea `remote`, `--load-creds --clear` y `--terminate --ike-id`. **Sin probar:** las líneas
+   `in/out ... bytes` de la CHILD SA, de las que sale el consumo. Con un móvil conectado, compara `swanctl --list-sas` con el
    ejemplo de `backend/tests/test_ikev2_sync.py` y, si difiere, ajusta `parse_sas` (y su test). Hueco conocido: los
    bytes de una sesión que se abre y se cierra entre dos pasadas (menos de 20 s) no se cuentan.
 6. En el `.env` de la API: `IKEV2_SERVER=<nombre o IP del certificado>` y, si hace falta, `IKEV2_CA_FILE`. Reiniciar
