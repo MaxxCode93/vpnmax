@@ -58,10 +58,15 @@ Los endpoints internos exigen la cabecera `X-Internal-Token` (valor en `.env` y 
 
 ## Panel de administración
 
-`https://<servidor>:8443/admin` — usuario `admin`, contraseña en `/opt/vpnmax/admin.hash` (argon2id, 600).
-Permite crear y eliminar cuentas, dar planes (sumando o de cero), añadir días, cortar el acceso, cambiar
-la contraseña del cliente, revocar dispositivos y marcar el plan ilimitado. Sesión con cookie firmada de 12 h,
-límite de 5 intentos cada 10 min y cabeceras CSP/`X-Frame-Options`/`no-store`.
+**En la web (recomendado, W7):** entra a `https://vpnmax.rhasoft.tech` con una cuenta que tenga
+`users.is_admin = true` y abre la pestaña **Admin**: resumen, solicitudes (aprobar/rechazar/CSV), clientes
+(plan, días, ilimitado, cortar, suspender, admin, contraseña, eliminar, crear), planes, actividad y sistema.
+El rol se da por consola: `python -m app.admin admin correo@ejemplo.com` (`--quitar` para revertirlo).
+La API que usa es `/admin/api/*` (ver [`docs/WEB_API_CONTRATO.md`](docs/WEB_API_CONTRATO.md)).
+
+**Panel HTML antiguo (se retira en W8):** `https://<servidor>:8443/admin` — usuario `admin`, contraseña en
+`/opt/vpnmax/admin.hash` (argon2id, 600). Sesión con cookie firmada de 12 h, límite de 5 intentos cada 10 min
+y cabeceras CSP/`X-Frame-Options`/`no-store`.
 
 Equivalente por consola, dentro del contenedor:
 

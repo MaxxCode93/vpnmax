@@ -29,6 +29,8 @@ MIGRATIONS = [
     "ALTER TABLE devices ADD COLUMN IF NOT EXISTS ikev2_user VARCHAR(40)",
     "ALTER TABLE devices ADD COLUMN IF NOT EXISTS ikev2_password VARCHAR(64)",
     "ALTER TABLE subscriptions ADD COLUMN IF NOT EXISTS unlimited BOOLEAN NOT NULL DEFAULT FALSE",
+    # Rol admin de la web (B4): las cuentas existentes quedan como clientes normales.
+    "ALTER TABLE users ADD COLUMN IF NOT EXISTS is_admin BOOLEAN NOT NULL DEFAULT FALSE",
 ]
 
 

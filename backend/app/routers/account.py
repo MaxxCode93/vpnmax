@@ -95,6 +95,7 @@ def me(user: User = Depends(current_user), db: Session = Depends(get_db)):
     return Me(
         id=user.id,
         email=user.email,
+        is_admin=bool(user.is_admin),
         plan=plan.name if plan else None,
         expires_at=expires_at,
         traffic_gb=data["traffic_gb"],

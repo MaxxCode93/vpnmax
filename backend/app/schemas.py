@@ -32,6 +32,8 @@ class PurchaseOut(BaseModel):
 class Me(BaseModel):
     id: int
     email: str
+    # Rol admin (B4): la web muestra la pestaña Admin solo si viene en true.
+    is_admin: bool = False
     plan: str | None = None
     expires_at: str | None = None
     traffic_gb: int | None = None

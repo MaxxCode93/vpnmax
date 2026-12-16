@@ -24,6 +24,16 @@ Base: `https://api.rhasoft.tech` · Autenticación: `Authorization: Bearer <acce
 Contraseñas: **argon2id**. Tokens: JWT HS256 con `sub`, `typ`, `exp`. El password nunca se guarda en la app.
 
 
+## Panel de administración (web, B4)
+
+Base `https://api.rhasoft.tech/admin/api`, con `Authorization: Bearer <access>` de una cuenta con
+`users.is_admin = true` (si no, 403; sin token, 401). `GET /me` devuelve `is_admin`.
+Tabla completa de rutas y esquemas en [`WEB_API_CONTRATO.md`](WEB_API_CONTRATO.md#api-admin-b4-adminapi).
+
+- Resumen, solicitudes (aprobar/rechazar/CSV), clientes (plan, días, ilimitado, cortar, suspender, admin,
+  contraseña, eliminar, crear), planes (alta/edición/visible-oculto), auditoría y estado del sistema.
+- El panel HTML antiguo (`/admin`) sigue disponible hasta W8.
+
 ## Compra de planes (manual)
 1. La app muestra `/plans` a quien no tiene plan activo; el usuario elige uno → `POST /purchases`.
 2. El admin ve la solicitud en `/admin/solicitudes` (badge en vivo, y correo si `ADMIN_NOTIFY_EMAIL` está definido).

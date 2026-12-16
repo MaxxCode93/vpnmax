@@ -51,7 +51,7 @@ Regla: **antes de usar un endpoint, leer su router y completar esta tabla.**
 | B1 | W0 | CORS con `WEB_ORIGINS`, credenciales permitidas, métodos `GET POST PUT PATCH DELETE`, cabeceras `Authorization` y `Content-Type`. **Parche entregado** |
 | B2 | W1 | **Entregado.** Ver sección siguiente |
 | B3 | W2 | **Entregado.** `GET /me/devices`. La config AmneziaWG y la revocación ya existen en `/connection/*` |
-| B4 | W7 | `users.is_admin`, `is_admin` en `/me`, y `/admin/api/*` en JSON que reutilice la lógica de `admin_web.py` y escriba `AuditLog` |
+| B4 | W7 | **Entregado y desplegado (2026-12-16).** `users.is_admin`, `is_admin` en `/me`, y `/admin/api/*` en JSON que reutiliza la lógica de `admin_web.py` y escribe `AuditLog`. Ver sección siguiente |
 
 ## Errores
 
@@ -95,3 +95,39 @@ que "sin plan" (ver pregunta abierta 13 del maestro).
 
 Lista todos los dispositivos de la cuenta, el más reciente primero: `name`, `platform`, `wg_ip?`, `created_at`,
 `revoked_at?` (con fecha = revocado, no cuenta contra el límite). Nunca incluye claves privadas ni públicas.
+
+## API admin (B4): `/admin/api/*`
+
+Escrito en `backend/app/admin_api.py` (router `admin-api`), incluido en `main.py` **antes** del panel HTML.
+Autenticación: `Authorization: Bearer <access>` de una cuenta con `users.is_admin = TRUE`.
+Sin token → 401; con token de una cuenta normal → 403 «Solo para administradores».
+Todas las acciones escriben `AuditLog` con el correo del admin como `actor`. Fechas siempre con `Z`.
+El panel HTML antiguo (`/admin`, `admin_web.py`) sigue funcionando igual; su `/admin/api/pending` no cambia.
+
+| Método y ruta | Cuerpo | Respuesta |
+|---|---|---|
+| `GET /admin/api/overview` | — | `{stats:{pending,total_users,new_7d,with_plan,without_plan,expiring_soon,unlimited,suspended,active_devices,used_gb_active,rev_month_cup,rev_total_cup}, pending_preview[], expiring_soon_list[], top_consumers[], recent_logs[]}` |
+| `GET /admin/api/purchases` | — | `{pending[], history[]}` (pendientes por antigüedad, historial 60 últimas; `user_has_active_plan` por fila) |
+| `GET /admin/api/purchases/export.csv` | — | CSV (`text/csv`) con las mismas columnas que el panel |
+| `POST /admin/api/purchases/{id}/approve` | `{mode: "sumar"\|"nuevo"}` | `{ok, mail_sent}` · 404/409 si no existe o ya se resolvió |
+| `POST /admin/api/purchases/{id}/reject` | `{reason}` | `{ok}` |
+| `GET /admin/api/users?f=&q=&p=` | — | `{total, page, pages, items[]}` · `f` = `todos\|plan\|sinplan\|vence\|suspendidos`; 40 por página |
+| `POST /admin/api/users` | `{email, password, is_admin}` | 201 `{id, email, is_admin}` · 409 correo repetido |
+| `POST /admin/api/users/{id}/grant` | `{plan_id, mode}` | `{ok, plan, traffic_gb, expires_at, unlimited}` |
+| `POST /admin/api/users/{id}/extend` | `{days}` (1–365) | `{ok, days, expires_at}` |
+| `POST /admin/api/users/{id}/unlimited` | — | `{ok, unlimited}` (alterna) |
+| `POST /admin/api/users/{id}/cut` | — | `{ok}` |
+| `POST /admin/api/users/{id}/suspend` | — | `{ok, is_active}` · 400 sobre la propia cuenta |
+| `POST /admin/api/users/{id}/admin` | — | `{ok, is_admin}` · 400 sobre la propia cuenta o si es el último admin |
+| `POST /admin/api/users/{id}/password` | `{password}` (8+) | `{ok}` |
+| `DELETE /admin/api/users/{id}` | `{confirm: "BORRAR"}` | `{ok}` · borra también dispositivos, suscripciones, solicitudes y consumo diario |
+| `POST /admin/api/devices/{id}/revoke` | — | `{ok}` · 404 si no existe |
+| `GET /admin/api/plans` | — | `[{id,name,days,traffic_gb,max_devices,price_cup,is_active,sales_count}]` (incluye ocultos) |
+| `POST /admin/api/plans` | `PlanWriteIn` | 201 `{id, name}` |
+| `PUT /admin/api/plans/{id}` | `PlanWriteIn` | `{ok}` |
+| `GET /admin/api/audit` | — | últimas 200 filas de `audit_log` |
+| `GET /admin/api/system` | — | `{mail_enabled, smtp_port, smtp_security, mail_from, admin_notify_email, support_email, server_utc, protocols:{amneziawg,wireguard,ikev2}}` |
+| `POST /admin/api/system/testmail` | `{to}` | `{ok, to}` · 400 si falta `SMTP_HOST` |
+
+Cómo se marca un admin: por consola, `python -m app.admin admin correo@ejemplo.com` (y `--quitar` para revertir),
+o desde la propia web con «Hacer admin». Las cuentas creadas antes de B4 quedan con `is_admin = FALSE`.

@@ -8,6 +8,7 @@ Uso, dentro del contenedor de la API:
     docker exec vpnmax-api python -m app.admin grant usuario@correo.com 1 GB --no-stack
     docker exec vpnmax-api python -m app.admin extend usuario@correo.com 30
     docker exec vpnmax-api python -m app.admin cut   usuario@correo.com
+    docker exec vpnmax-api python -m app.admin admin usuario@correo.com   # rol admin de la web
 
 `grant` aplica la regla acordada: si el usuario ya tiene plan activo, SUMA los
 GB y los días al existente; con --no-stack crea uno nuevo desde cero.
@@ -103,6 +104,14 @@ def cmd_cut(db, email: str) -> None:
         print(f"OK {user.email}: acceso cortado")
 
 
+def cmd_admin(db, email: str, quitar: bool) -> None:
+    """Da o quita el rol admin (el que abre el módulo admin de la web)."""
+    user = _user(db, email)
+    user.is_admin = not quitar
+    db.commit()
+    print(f"OK {user.email}: {'admin' if user.is_admin else 'cuenta normal'}")
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(prog="app.admin", description="Administración manual de VPN Max")
     sub = parser.add_subparsers(dest="cmd", required=True)
@@ -122,6 +131,9 @@ def main() -> None:
     p_unl.add_argument("--quitar", action="store_true", help="volver a plan normal")
     p_cut = sub.add_parser("cut", help="cortar el acceso")
     p_cut.add_argument("email")
+    p_admin = sub.add_parser("admin", help="dar el rol admin de la web")
+    p_admin.add_argument("email")
+    p_admin.add_argument("--quitar", action="store_true", help="quitar el rol admin")
 
     args = parser.parse_args()
     with SessionLocal() as db:
@@ -137,6 +149,8 @@ def main() -> None:
             cmd_unlimited(db, args.email, args.quitar)
         elif args.cmd == "cut":
             cmd_cut(db, args.email)
+        elif args.cmd == "admin":
+            cmd_admin(db, args.email, args.quitar)
 
 
 if __name__ == "__main__":

@@ -14,7 +14,7 @@ Complementa `docs/DECISIONES.md` (decisiones de la app). Identificadores `WD#`.
 | WD8 | Datos del servidor con TanStack Query; rutas con React Router 7 declarativo | Adoptado en W0 | 2026-12-15 | |
 | WD9 | Estilos con Tailwind 4; tokens copiados de `Theme.kt` | Adoptado en W0 | 2026-12-15 | La app es la fuente de verdad del color |
 | WD10 | La web no cobra: solo crea solicitudes de compra | Adoptado | 2026-12-15 | Sigue D5 de la app (cobro pendiente) |
-| WD11 | Cómo se define un admin (columna `is_admin` en `users` frente a tabla de roles) | **Abierta** | | Decidir antes de W7. Propuesta: columna `is_admin` booleana, expuesta en `/me` |
+| WD11 | Cómo se define un admin (columna `is_admin` en `users` frente a tabla de roles) | **Adoptada**: columna booleana `users.is_admin`, expuesta en `/me` | 2026-12-16 | Tabla de roles descartada por ahora. `python -m app.admin admin correo` da el rol; la web lo muestra y lo cambia |
 | WD12 | Recuperación de contraseña por correo | **Aplazada a W6** (no entra en W1) | 2026-12-15 | Requiere tabla de tokens y plantilla de correo (hay SMTP en `config.py`). La persona puede adelantarla cuando quiera |
 | WD13 | Idiomas: solo español | Adoptado | 2026-12-15 | Sin i18n por ahora; los textos viven en los componentes |
 | WD14 | En `localStorage` solo hay una marca `vpnmax.session=1` ("hubo sesión"), nunca un token | Adoptado en W1 | 2026-12-15 | Evita llamar a `/auth/web/refresh` (y ver un 401) en cada visita anónima. No es un secreto |
