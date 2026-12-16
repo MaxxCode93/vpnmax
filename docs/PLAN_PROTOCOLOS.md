@@ -155,10 +155,11 @@ Rama: `feature/multiprotocolo`.
       `/connection/wireguard`, `proto` en `/connection/peers`, `_device_for_config()` compartido.
 - [x] Tests de backend (`backend/tests/test_protocolos.py`, 9 casos; la suite completa pasa: 19).
 - [x] `docs/API.md` y README actualizados.
-- [ ] **Compilar la app** (CI `build.yml` o `./gradlew :app:assembleDebug`): el código de la app **no se ha compilado**.
-- [ ] **Medir el APK** y comprobar que no crece respecto a `main` (§8).
-- [ ] **Servidor (manual, fuera del repo): ver §7.** Hasta hacerlo, el modo WireGuard queda oculto.
-- [ ] Prueba real en un móvil con los dos modos (conectar, cambiar de modo, **Detener**, consumo en `/me`).
+- [x] **Compilar la app**: confirmado por el dueño (2026-12-16), compila y funciona.
+- [ ] **Medir el APK** y comprobar que no crece respecto a antes (§8). *Sin dato todavía: anotar el tamaño en el registro.*
+- [x] **Servidor (manual, fuera del repo): §7 hecho por el dueño** (2026-12-16): `wg0`, sincronización y consumo.
+      *El script de sincronización de `wg0` vive solo en el VPS; si se reconstruye el servidor, repetir §7.*
+- [x] Prueba real en un móvil con los dos modos: el dueño confirma que **todo funciona** (2026-12-16).
 - Aceptación: con el servidor preparado, la app muestra dos modos, conecta con ambos desde un móvil real, la
   notificación y **Detener** funcionan en ambos, el consumo de WireGuard se suma a la cuota, y el APK **no crece**
   (comparar con el de `main`).
@@ -257,6 +258,7 @@ DataStore, dibujo propio en `Canvas` en vez de imágenes o Lottie.
 | 2026-12-15 | 0 | Notificación persistente, `AwgEngine` singleton, UI de cuenta/tráfico, modal Acerca de, fusionado en `main` | No compilado en el entorno de trabajo; confirmar con CI |
 | 2026-12-15 | 1 | Plan maestro escrito | — |
 | 2026-12-16 | 1 | Código de la Fase 1 en `feature/multiprotocolo`: backend (`/connection/protocols`, `/connection/wireguard`, `peers?proto=`) con 19 tests pasando; app (`VpnProtocol`, `VpnEngine`, `VpnEngines`, `ProtocolStore`, `ProtocolSelector`, `StatusScreen`) | App **sin compilar**; falta medir APK, preparar `wg0` en el VPS (§7) y probar en móvil |
+| 2026-12-16 | 1 | **Fase 1 cerrada**: el dueño compiló, preparó `wg0` (§7), activó `WG_SERVER_PUBLIC_KEY` y probó los dos modos en móvil: todo funciona. Fusionado en `main` (`56eb454`) | Falta anotar el tamaño del APK. Siguiente: decidir Fase 2 (OpenVPN) o Fase 3 (IKEv2) |
 
 ## 12. Preguntas abiertas para el dueño
 
