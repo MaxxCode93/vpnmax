@@ -19,6 +19,12 @@ class Settings(BaseSettings):
     awg_server_public_key: str = ""
     awg_subnet: str = "10.66.66"
     awg_params: str = "Jc=4,Jmin=40,Jmax=70,S1=86,S2=574,H1=1234567,H2=2345678,H3=3456789,H4=4567890"
+    # WireGuard estándar (sin ofuscación): segundo modo de conexión. Mientras
+    # wg_server_public_key esté vacío el modo NO existe para la app (ver docs/PLAN_PROTOCOLOS.md).
+    wg_endpoint: str = ""  # vacío = el mismo host que awg_endpoint
+    wg_port: int = 51820
+    wg_subnet: str = "10.66.67"
+    wg_server_public_key: str = ""
     internal_token: str = "cambiar-en-produccion"
     admin_username: str = "admin"
     admin_password_hash: str = ""

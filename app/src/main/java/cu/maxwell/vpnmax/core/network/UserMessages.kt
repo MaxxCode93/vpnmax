@@ -102,6 +102,7 @@ object UserMessages {
             409 -> detail ?: "Alcanzaste el límite de dispositivos de tu plan."
             422 -> "Revisa los datos e inténtalo de nuevo."
             429 -> detail ?: "Demasiados intentos. Espera unos minutos."
+            503 -> detail ?: "Este modo de conexión no está disponible ahora. Prueba con otro."
             in 500..599 -> "$SERVER tiene un problema ahora mismo. Inténtalo en unos minutos."
             else -> "No se pudo completar la solicitud."
         }

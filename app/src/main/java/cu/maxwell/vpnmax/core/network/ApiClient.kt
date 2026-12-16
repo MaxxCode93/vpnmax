@@ -4,6 +4,7 @@ import android.os.Handler
 import android.os.Looper
 import cu.maxwell.vpnmax.BuildConfig
 import cu.maxwell.vpnmax.core.crypto.TokenStore
+import cu.maxwell.vpnmax.core.vpn.VpnProtocol
 import java.time.ZonedDateTime
 import java.time.format.DateTimeFormatter
 import java.util.Base64
@@ -173,10 +174,20 @@ class ApiClient(private val tokenStore: TokenStore) {
         )
     }
 
-    /** GET /connection/amneziawg: config del túnel para ESTE dispositivo. */
-    fun amneziawgConfig(device: String = "android"): String =
-        authed { token -> get("/connection/amneziawg?device=$device", token) }
+    /**
+     * GET /connection/{modo}: config del túnel para ESTE dispositivo en el modo elegido.
+     * El dispositivo es el mismo en todos los modos (un plan = un dispositivo).
+     */
+    fun connectionConfig(protocol: VpnProtocol, device: String = "android"): String =
+        authed { token -> get("/connection/${protocol.id}?device=$device", token) }
             ?: throw ApiException(0, "")
+
+    /** GET /connection/protocols: ids de los modos que el servidor ofrece ahora. */
+    fun protocols(): List<String> {
+        val body = authed { token -> get("/connection/protocols", token) } ?: throw ApiException(0, "")
+        val array = JSONArray(body)
+        return List(array.length()) { array.getJSONObject(it).getString("id") }
+    }
 
     fun accessToken(): String? = tokenStore.access()
 
