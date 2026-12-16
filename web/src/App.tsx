@@ -12,6 +12,7 @@ import { AboutModal } from './components/ui/AboutModal'
 import { LogoM, StatusDot } from './components/ui/BrandMark'
 import { useHealthSonar } from './components/ui/LatencySonar'
 import { LegalModal, type LegalDocType } from './components/ui/LegalModal'
+import { SiteFooter } from './components/ui/SiteFooter'
 import { AdminView } from './components/views/AdminView'
 import { AuthModal } from './components/views/AuthModal'
 import { ConectarView } from './components/views/ConectarView'
@@ -46,6 +47,7 @@ function AuthenticatedWorkspace({
   preselectedPlanId,
   onClearPreselect,
   onOpenAbout,
+  onOpenLegal,
   onLogoutDone,
 }: {
   plans: PlanOut[]
@@ -53,6 +55,7 @@ function AuthenticatedWorkspace({
   preselectedPlanId: number | null
   onClearPreselect: () => void
   onOpenAbout: () => void
+  onOpenLegal: (doc: LegalDocType) => void
   onLogoutDone: () => void
 }) {
   const [tab, setTab] = useState<DashboardTab>(preselectedPlanId !== null ? 'planes' : 'estado')
@@ -207,7 +210,7 @@ function AuthenticatedWorkspace({
       </header>
 
       {/* Main Container */}
-      <main className="flex-1 mx-auto w-full max-w-6xl px-4 py-5 pb-24 sm:px-7 md:pb-8">
+      <main className="flex-1 mx-auto w-full max-w-6xl px-4 py-5 sm:px-7 md:pb-8">
         {meLoading ? (
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
             <div className="lg:col-span-5 h-96 animate-pulse rounded-3xl border border-[#242933] bg-[#101215]" />
@@ -295,6 +298,11 @@ function AuthenticatedWorkspace({
         )}
       </main>
 
+      {/* Pie del sitio (mismo componente que la portada); en móvil deja hueco a la nav inferior */}
+      <div className="pb-16 md:pb-0">
+        <SiteFooter onOpenAbout={onOpenAbout} onOpenLegal={onOpenLegal} />
+      </div>
+
       {/* Mobile Bottom Navigation */}
       <nav
         aria-label="Navegación principal"
@@ -336,7 +344,6 @@ export function App() {
 
   const [plans, setPlans] = useState<PlanOut[]>([])
   const [plansLoading, setPlansLoading] = useState(true)
-  const [plansError, setPlansError] = useState<string | null>(null)
 
   const [authModalOpen, setAuthModalOpen] = useState(false)
   const [authMode, setAuthMode] = useState<'login' | 'register'>('login')
@@ -347,12 +354,10 @@ export function App() {
 
   const loadPlans = useCallback(async () => {
     setPlansLoading(true)
-    setPlansError(null)
     try {
-      const list = await fetchPlans()
-      setPlans(list)
-    } catch (err) {
-      setPlansError(formatApiError(err))
+      setPlans(await fetchPlans())
+    } catch {
+      // La portada ya no muestra planes: el catálogo se ve dentro de la cuenta (pestaña Planes).
     } finally {
       setPlansLoading(false)
     }
@@ -360,12 +365,16 @@ export function App() {
 
   useEffect(() => {
     const unsub = subscribeAccessToken(setToken)
-    void loadPlans()
     refreshSession()
       .catch(() => null)
       .finally(() => setBooting(false))
     return unsub
-  }, [loadPlans])
+  }, [])
+
+  // Los planes solo hacen falta con sesión iniciada (portada anónima: sin /plans).
+  useEffect(() => {
+    if (token) void loadPlans()
+  }, [token, loadPlans])
 
   const openAuth = (mode: 'login' | 'register', preselectPlanId?: number) => {
     setAuthMode(mode)
@@ -389,16 +398,13 @@ export function App() {
           preselectedPlanId={queuedPlanId}
           onClearPreselect={() => setQueuedPlanId(null)}
           onOpenAbout={() => setAboutOpen(true)}
+          onOpenLegal={setLegalDoc}
           onLogoutDone={() => {
             setQueuedPlanId(null)
           }}
         />
       ) : (
         <LandingView
-          plans={plans}
-          plansLoading={plansLoading}
-          plansError={plansError}
-          onRetryPlans={() => void loadPlans()}
           onOpenAuth={openAuth}
           onOpenAbout={() => setAboutOpen(true)}
           onOpenLegal={setLegalDoc}
