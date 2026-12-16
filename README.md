@@ -18,7 +18,7 @@ Paquete Android `cu.maxwell.vpnmax`. Todo en español, incluidos commits y docum
    nginx ── proxy ──► FastAPI (127.0.0.1:8000)                 AmneziaWG (awg0 10.66.66.0/24)
                         │                                              ▲
                         ├─ MariaDB (127.0.0.1:3306)                    │  peers añadidos/retirados
-                        └─ panel admin /admin                          │  según suscripción y cuota
+                        └─ API admin /admin/api/* (panel en la web)     │  según suscripción y cuota
                                                                        │
                               vpnmax-awg-sync.timer (cada 60 s) ───────┘
                               · sincroniza peers de awg0
@@ -58,25 +58,31 @@ Los endpoints internos exigen la cabecera `X-Internal-Token` (valor en `.env` y 
 
 ## Panel de administración
 
-**En la web (recomendado, W7):** entra a `https://vpnmax.rhasoft.tech` con una cuenta que tenga
-`users.is_admin = true` y abre la pestaña **Admin**: resumen, solicitudes (aprobar/rechazar/CSV), clientes
-(plan, días, ilimitado, cortar, suspender, admin, contraseña, eliminar, crear), planes, actividad y sistema.
-El rol se da por consola: `python -m app.admin admin correo@ejemplo.com` (`--quitar` para revertirlo).
-La API que usa es `/admin/api/*` (ver [`docs/WEB_API_CONTRATO.md`](docs/WEB_API_CONTRATO.md)).
+Entra a `https://vpnmax.rhasoft.tech` con una cuenta que tenga `users.is_admin = true` y abre la pestaña
+**Admin**: resumen, solicitudes (aprobar/rechazar/CSV), clientes (plan, días, ilimitado, cortar, suspender,
+hacer/quitar admin, contraseña, eliminar, crear), planes, actividad y sistema. Cada acción queda en `audit_log`.
 
-**Panel HTML antiguo (se retira en W8):** `https://<servidor>:8443/admin` — usuario `admin`, contraseña en
-`/opt/vpnmax/admin.hash` (argon2id, 600). Sesión con cookie firmada de 12 h, límite de 5 intentos cada 10 min
-y cabeceras CSP/`X-Frame-Options`/`no-store`.
-
-Equivalente por consola, dentro del contenedor:
+El rol se da por consola, o desde la propia web con «Hacer admin»:
 
 ```bash
-docker exec vpnmax-api python -m app.admin list
-docker exec vpnmax-api python -m app.admin show    cliente@correo.com
-docker exec vpnmax-api python -m app.admin grant   cliente@correo.com "1 GB"   # suma al plan activo
-docker exec vpnmax-api python -m app.admin extend  cliente@correo.com 30
-docker exec vpnmax-api python -m app.admin unlimited cliente@correo.com [--quitar]
-docker exec vpnmax-api python -m app.admin cut     cliente@correo.com
+cd /opt/vpnmax/backend
+sudo -u vpnmax .venv/bin/python -m app.admin admin correo@ejemplo.com   # --quitar para revertirlo
+```
+
+La API que usa la web es `/admin/api/*` con el token de acceso de esa cuenta (ver
+[`docs/WEB_API_CONTRATO.md`](docs/WEB_API_CONTRATO.md)). El **panel HTML antiguo se retiró en W8**: las rutas
+`/admin` y `/admin/...` que no son JSON redirigen (308) a la web.
+
+Equivalente por consola:
+
+```bash
+cd /opt/vpnmax/backend
+sudo -u vpnmax .venv/bin/python -m app.admin list
+sudo -u vpnmax .venv/bin/python -m app.admin show    cliente@correo.com
+sudo -u vpnmax .venv/bin/python -m app.admin grant   cliente@correo.com "1 GB"   # suma al plan activo
+sudo -u vpnmax .venv/bin/python -m app.admin extend  cliente@correo.com 30
+sudo -u vpnmax .venv/bin/python -m app.admin unlimited cliente@correo.com [--quitar]
+sudo -u vpnmax .venv/bin/python -m app.admin cut     cliente@correo.com
 ```
 
 ## Estructura
@@ -92,7 +98,7 @@ backend/                      API FastAPI
 ├─ app/subscriptions.py       reglas de acumulación, corte e ilimitado
 ├─ app/ratelimit.py           límite de intentos de acceso
 ├─ app/awg.py                 claves Curve25519, IP fija y config AmneziaWG
-├─ app/admin_web.py           panel admin (HTML propio, sin dependencias de frontend)
+├─ app/admin_api.py           API JSON del panel admin (la usa la web; rol users.is_admin)
 └─ app/admin.py               CLI de administración
 tunnel/                       módulo nativo oficial amneziawg-android (vendorizado, Apache-2.0)
 gradle/libs.versions.toml     version catalog: una sola fuente de versiones
@@ -123,7 +129,8 @@ y publica el APK como asset de una release. Tamaño actual: **~5 MB**.
 - **Renovar el certificado exige** actualizar `res/raw/api_cert.pem` y `TlsPinning.API_SPKI_SHA256` y publicar
   la app.
 - MariaDB escucha solo en loopback; los endpoints internos exigen token; panel con CSP, cookie httponly y
-  límite de intentos. Sin secretos en el repo: `.env` y `admin.hash` viven solo en el servidor (600).
+  límite de intentos. Sin secretos en el repo: `.env` vive solo en el servidor (600). El `admin.hash`
+  del panel HTML ya no se usa desde W8 (se puede borrar).
 - Pendiente de hardening (ver roadmap): `ufw`, 2FA en el panel, backups cifrados fuera del VPS.
 
 ## Roadmap

@@ -2,18 +2,8 @@
 from sqlalchemy import select
 
 from app.db import SessionLocal
-from app.models import AuditLog, User
-from conftest import register
-
-
-def admin_headers(client, email="jefe@correo.com", password="password123"):
-    """Registra la cuenta y le da el rol admin directamente en la base."""
-    h = register(client, email=email, password=password)
-    with SessionLocal() as db:
-        user = db.scalar(select(User).where(User.email == email))
-        user.is_admin = True
-        db.commit()
-    return h
+from app.models import AuditLog
+from conftest import admin_headers, register
 
 
 def test_admin_api_requires_admin_role(client):
@@ -150,6 +140,18 @@ def test_admin_plans_system_and_audit(client):
 
     logs = client.get("/admin/api/audit", headers=h).json()
     assert logs[0]["action"] == "plan editado" and logs[0]["actor"] == "jefe@correo.com"
+
+
+def test_csv_export_neutralizes_formulas(client):
+    h = admin_headers(client)
+    buyer = register(client, email="formula@correo.com")
+    plan_id = client.get("/plans").json()[0]["id"]
+    client.post("/purchases", headers=buyer,
+                json={"plan_id": plan_id, "contact": "<script>alert(1)</script>",
+                      "note": "=cmd|' /C calc'!A0"})
+    csv_text = client.get("/admin/api/purchases/export.csv", headers=h).text
+    assert "'=cmd" in csv_text            # sin fórmulas activas en Excel
+    assert "<script>" in csv_text         # el CSV es texto: React escapa al pintarlo, aquí no se recorta
 
 
 def test_admin_delete_user_removes_its_rows(client):

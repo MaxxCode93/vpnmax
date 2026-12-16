@@ -13,9 +13,10 @@ Aprobado el 2026-12-15. Cada fase termina con: web compilando en CI, `WEB_MAESTR
 | **W6 Hardening y despliegue** | CSP y cabeceras, límite de intentos, nginx de `vpnmax.rhasoft.tech`, e2e con Playwright, runbook | Límite de intentos si falta | Desplegada en el VPS y e2e en verde |
 | **W7 Módulo admin** | Dentro de la web: usuarios, solicitudes de compra, planes, auditoría; visible solo a admins | B4: rol admin (WD11), `is_admin` en `/me`, API JSON `/admin/api/*` con la misma lógica que `admin_web.py` | Un admin hace desde la web todo lo que hoy hace en el panel |
 > **W7 entregada y desplegada el 2026-12-16**: B4 en producción (`users.is_admin`, `is_admin` en `/me`, `/admin/api/*`),
-> admin marcado `carlosmaxwell93@gmail.com`, build nuevo compilado y subido a `/var/www/vpnmax`. Falta W8 (retirar el panel HTML).
+> admin marcado `carlosmaxwell93@gmail.com`, build nuevo compilado y subido a `/var/www/vpnmax`.
+> **W8 entregada el 2026-12-16**: el panel HTML viejo ya no existe; `/admin` redirige a la web.
 
-| **W8 Retirar el panel viejo** | Redirigir o apagar `admin_web.py`, limpiar, revisión final de seguridad | Retirar rutas HTML | Paridad confirmada y panel viejo apagado |
+| **W8 Retirar el panel viejo** ✅ | Retirado `admin_web.py`/`admin_ui.py`; `/admin` y `/admin/...` redirigen (308) a la web; `ADMIN_USERNAME`/`ADMIN_PASSWORD_HASH`/`ADMIN_PASSWORD_FILE` fuera de `config.py`; pruebas migradas al API JSON | Retirar rutas HTML | **Cumplido 2026-12-16**: 51 tests en verde y desplegado en el VPS |
 
 ## Criterios transversales (cada fase)
 

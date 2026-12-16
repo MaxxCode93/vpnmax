@@ -1,11 +1,11 @@
-"""API JSON del panel de administración para la web (fase W7 · cambio de backend B4).
+"""API JSON del panel de administración para la web (W7 · B4; único panel desde W8).
 
-Es la misma lógica de negocio que el panel HTML (`admin_web.py`), pero en JSON y autenticada con
-el token de acceso (Bearer) de una cuenta con `users.is_admin = TRUE`. Cada acción deja rastro en
-`audit_log` con el correo del admin como actor.
+Sustituye al panel HTML que vivía en `admin_web.py` (retirado en W8). Autenticación: token de
+acceso (Bearer) de una cuenta con `users.is_admin = TRUE`. Cada acción deja rastro en `audit_log`
+con el correo del admin como actor.
 
-La web muestra la pestaña «Admin» solo cuando `GET /me` devuelve `is_admin: true`. El panel HTML
-antiguo (`/admin`) sigue funcionando igual hasta que se retire (W8).
+La web muestra la pestaña «Admin» solo cuando `GET /me` devuelve `is_admin: true`. Las rutas
+antiguas `/admin...` que no son JSON redirigen a la web (ver `main.py`).
 """
 from __future__ import annotations
 

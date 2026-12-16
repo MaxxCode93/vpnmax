@@ -7,7 +7,7 @@ Complementa `docs/DECISIONES.md` (decisiones de la app). Identificadores `WD#`.
 | WD1 | Stack: Vite + React + TypeScript | Aprobado | 2026-12-15 | Next.js descartado: no hay necesidad de SEO pesado ni de un proceso Node en el VPS |
 | WD2 | Dominios: web en `vpnmax.rhasoft.tech`, API en `api.rhasoft.tech` | Aprobado | 2026-12-15 | Orígenes distintos, mismo sitio (`rhasoft.tech`): hace falta CORS con credenciales; las cookies `SameSite=Lax` viajan entre ambos |
 | WD3 | Sesión: access token en memoria, refresh en cookie `httpOnly` emitida por la API | Aprobado en principio | 2026-12-15 | Endpoints `/auth/web/*` nuevos; no cambian los de la app. Detalle en W1 |
-| WD4 | El panel admin pasa a ser un módulo de la web, visible solo a usuarios admin | Aprobado | 2026-12-15 | W7. El panel actual sigue hasta paridad (W8) |
+| WD4 | El panel admin pasa a ser un módulo de la web, visible solo a usuarios admin | **Cumplido** | 2026-12-16 | W7 en producción; W8 retiró el panel HTML (`admin_web.py`) y `/admin` redirige a la web |
 | WD5 | La IA no compila en su sandbox. Compila GitHub (CI) y la persona en local | Aprobado | 2026-12-15 | Cada zip lleva el código fuente completo de la fase y el workflow; la compilación `dist` sale como artefacto del CI |
 | WD6 | Monorepo: la web vive en `web/` dentro de `vpnmax` | Propuesto, adoptado en W0 | 2026-12-15 | Reabrir si se prefiere repo aparte |
 | WD7 | Tipografías autoalojadas (Fontsource), sin CDNs | Adoptado en W0 | 2026-12-15 | Privacidad (es un servicio VPN) y CSP estricta en W6 |

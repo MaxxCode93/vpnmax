@@ -40,7 +40,7 @@ y al final el panel de administración como módulo de la misma web (solo para u
 ```
 vpnmax/
   app/                 Android (Compose). Tema: app/src/main/java/cu/maxwell/vpnmax/ui/theme/Theme.kt
-  backend/app/         FastAPI: main.py, config.py, models.py, schemas.py, routers/, admin_web.py
+  backend/app/         FastAPI: main.py, config.py, models.py, schemas.py, routers/, admin_api.py
   docs/                PLAN.md, API.md, DECISIONES.md de la app + los WEB_*.md de esta web
   web/                 ESTA WEB (Vite + React + TS)
   parches/             Parches de backend que acompañan a cada fase
@@ -77,8 +77,8 @@ genera con el primer `npm install` y se commitea).
 | W4 Conexión y descargas | Pendiente | |
 | W5 Landing pública | Pendiente | |
 | W6 Hardening y despliegue | Pendiente | |
-| W7 Módulo admin | Pendiente | Aprobado: el panel admin pasa a ser parte de la web |
-| W8 Retirar panel viejo | Pendiente | |
+| W7 Módulo admin | Verificada (2026-12-16) | B4 en produccion: `users.is_admin`, `is_admin` en `/me`, `/admin/api/*`; build nuevo en `/var/www/vpnmax`; admin `carlosmaxwell93@gmail.com`; 51 tests |
+| W8 Retirar panel viejo | Verificada (2026-12-16) | `admin_web.py`/`admin_ui.py` eliminados; `/admin` -> 308 a la web; settings ADMIN_* fuera de `config.py`; pruebas migradas al API JSON |
 
 Leyenda: Pendiente, En curso, Entregada (sin verificar), Verificada (CI verde y probada por la persona).
 
@@ -138,8 +138,8 @@ AmneziaWG, WireGuard e IKEv2) y leer `backend/app/routers/connection.py`.
 | B3 | W2 | Nuevo `routers/devices.py` (`GET /me/devices`); `main.py` (include) | **Aplicado** en `main` y en el VPS (2026-12-16) |
 | B3.1 | W2 | `models.py` (`UsageDaily`), `schemas.py` (`Me`+`UsageDayOut`), `routers/account.py` (`/me`, `/me/usage`), `routers/connection.py` (histórico diario y reuso de revocado), `tests/test_me_ciclo_historial.py` | **Aplicado** (2026-12-16). Ver sección 7.1 |
 
-Planeados: B4 rol admin y API JSON de administración (W7), y los que haga falta en W3/W4 (revocar dispositivo y descargar la configuración ya existen en `/connection/*`). Detalle en `WEB_API_CONTRATO.md`.
-API JSON de administración (W7). Detalle en `WEB_API_CONTRATO.md`.
+| B4 | W7 | `models.py` (`User.is_admin`), `seed.py` (migración), `schemas.py` + `routers/account.py` (`is_admin` en `/me`), `admin_api.py` (nuevo: todo `/admin/api/*`), `main.py`, `admin.py` (`admin`/`--quitar`) | **Aplicado** en `main` y en el VPS (2026-12-16); 51 tests |
+| B5 | W8 | `admin_web.py` y `admin_ui.py` eliminados; `main.py` (redirección 308 de `/admin...` a la web, sin router HTML); `config.py` (fuera `ADMIN_USERNAME`/`ADMIN_PASSWORD_HASH`/`ADMIN_PASSWORD_FILE`) | **Aplicado** en `main` y en el VPS (2026-12-16) |
 
 ### 7.1 Cambios B3.1 (2026-12-16) — respuestas a las preguntas abiertas 13, 14, 15 y 16
 
@@ -167,6 +167,7 @@ API JSON de administración (W7). Detalle en `WEB_API_CONTRATO.md`.
 | 2026-12-15 | Claude | W1. Leídos `auth.py`, `security.py`, `ratelimit.py`, `account.py`. Escrito B2 (`web_auth.py`), sesión, formularios y rutas protegidas. Comprobado en sandbox: sintaxis TS sin errores, `validation.ts`, 8 escenarios de `client.ts` y 7 de `session.ts` con fetch y localStorage simulados, sintaxis Python de B2 y `git apply --check` sobre archivos fieles. **No se ejecutó el backend** (sin FastAPI en el sandbox) **ni se compiló/lintó la web** (sin dependencias). |
 | 2026-12-16 | Okou | Aplicados B1–B3 en `main` y VPS; `web/` + `package-lock.json` + `web.yml` commiteados; web compilada en sandbox (typecheck/lint/31 tests/build OK) y desplegada en `https://vpnmax.rhasoft.tech` (SPA fallback); e2e en Chromium contra API real (registro→`/cuenta`→recarga). Añadido B3.1 (sección 7.1) con tests (28 en backend). |
 | 2026-12-16 | Claude | W3. Página pública `/planes` (catálogo, solicitar, cancelar, historial) sobre `/plans` y `/purchases`, sin cambios de backend. Verificado en sandbox: typecheck, lint, 33 tests y build. Sin prueba contra la API real. Subido a `main`. |
+| 2026-12-16 | Okou | W7 + W8 en el VPS. B4: `users.is_admin`, `is_admin` en `/me`, `admin_api.py` con todo `/admin/api/*` y `AuditLog`; admin marcado `carlosmaxwell93@gmail.com`; web compilada en el VPS y subida a `/var/www/vpnmax` (build anterior respaldado). W8: `admin_web.py`/`admin_ui.py` fuera, `/admin` → 308 a la web, settings `ADMIN_*` eliminados. 51 tests en verde; comprobado contra la API real (200 admin, 401 anónimo, 403 usuario normal, alta/baja e2e). Push a `main` hecho. |
 | 2026-12-15 | Claude | W2. Leídos `subscriptions.py` y `routers/connection.py`. Escrito B3 (`GET /me/devices`) y el panel de cuenta. Comprobado en sandbox: sintaxis TS sin errores, lógica de `accountState`, render real (react-dom/server) de `PlanSummary` y `PendingPurchase` en 4 estados, sintaxis Python de B3 y `git apply --check` sobre archivos fieles. **No se ejecutó el backend ni se compiló/lintó la web**; `DevicesSection` y `Account` no se renderizaron (dependen de react-query y router, no instalados en el sandbox). |
 
 ## 10. Problemas conocidos y preguntas abiertas
@@ -174,10 +175,11 @@ API JSON de administración (W7). Detalle en `WEB_API_CONTRATO.md`.
 1. **Certificado de la API.** Confirmar que `https://api.rhasoft.tech/health` abre en el navegador con un
    certificado de una CA pública y en el puerto esperado. La app puede usar un certificado propio o puerto distinto;
    el navegador no lo aceptaría. Si la URL lleva puerto, ponerlo en `VITE_API_URL`.
-2. **Rol admin inexistente.** `User` no tiene rol y el admin actual es un usuario aparte (`admin_username` +
-   hash en archivo). Para W7 hay que decidir cómo se convierte un usuario en admin (ver WD11).
-3. **Panel admin actual** (`backend/app/admin_web.py`, HTML renderizado en servidor, ~36 KB): sin leer a fondo.
-   Se analiza al empezar W7 y se mantiene en pie hasta lograr paridad (W8).
+2. ~~**Rol admin inexistente.**~~ **Resuelto en W7 (B4):** `users.is_admin` booleano, expuesto en `/me`.
+   Se da con `python -m app.admin admin correo` o desde la web. El admin viejo (`admin_username` + hash en
+   archivo) ya no existe desde W8.
+3. ~~**Panel admin actual** (`admin_web.py`).~~ **Retirado en W8:** su lógica se pasó a `admin_api.py` (JSON);
+   `/admin` y cualquier `/admin/...` que no sea JSON redirigen (308) a `https://vpnmax.rhasoft.tech`.
 4. **Documentación de la app desfasada.** `docs/API.md` aún habla de OpenVPN y el README de AmneziaWG;
    `schemas.py` dice "OpenVPN". `routers/connection.py` y `routers/purchases.py` no se han leído: hacerlo en W4 y W3. Ya leídos: `auth.py`, `account.py`, `security.py`, `ratelimit.py`.
 5. **Identidad visual.** El README del repo dice "aurora nocturna"; el código de la app (`Theme.kt`) dice

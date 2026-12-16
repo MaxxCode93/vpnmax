@@ -1,14 +1,15 @@
 """Administración manual de VPN Max (pago y alta manuales).
 
-Uso, dentro del contenedor de la API:
+Uso, en el VPS (instalación nativa):
 
-    docker exec vpnmax-api python -m app.admin list
-    docker exec vpnmax-api python -m app.admin show  usuario@correo.com
-    docker exec vpnmax-api python -m app.admin grant usuario@correo.com 1 GB
-    docker exec vpnmax-api python -m app.admin grant usuario@correo.com 1 GB --no-stack
-    docker exec vpnmax-api python -m app.admin extend usuario@correo.com 30
-    docker exec vpnmax-api python -m app.admin cut   usuario@correo.com
-    docker exec vpnmax-api python -m app.admin admin usuario@correo.com   # rol admin de la web
+    cd /opt/vpnmax/backend
+    sudo -u vpnmax .venv/bin/python -m app.admin list
+    sudo -u vpnmax .venv/bin/python -m app.admin show  usuario@correo.com
+    sudo -u vpnmax .venv/bin/python -m app.admin grant usuario@correo.com "1 GB"
+    sudo -u vpnmax .venv/bin/python -m app.admin grant usuario@correo.com "1 GB" --no-stack
+    sudo -u vpnmax .venv/bin/python -m app.admin extend usuario@correo.com 30
+    sudo -u vpnmax .venv/bin/python -m app.admin cut   usuario@correo.com
+    sudo -u vpnmax .venv/bin/python -m app.admin admin usuario@correo.com   # rol admin de la web
 
 `grant` aplica la regla acordada: si el usuario ya tiene plan activo, SUMA los
 GB y los días al existente; con --no-stack crea uno nuevo desde cero.

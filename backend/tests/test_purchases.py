@@ -37,19 +37,21 @@ def test_purchase_flow_approve_activates_plan(client, admin):
     # una sola pendiente
     assert client.post("/purchases", headers=h, json={"plan_id": plan_id}).status_code == 409
 
-    # el panel la muestra y avisa
-    assert client.get("/admin/api/pending").json() == {"pending": 1}
-    assert "ana@correo.com" in client.get("/admin/solicitudes").text
+    # el panel (API JSON) la muestra y avisa
+    assert client.get("/admin/api/overview", headers=admin).json()["stats"]["pending"] == 1
+    pending = client.get("/admin/api/purchases", headers=admin).json()["pending"]
+    assert [p["user_email"] for p in pending] == ["ana@correo.com"]
 
-    r = admin.post(f"/admin/purchases/{rid}/approve", data={"modo": "sumar", "volver": "/admin/solicitudes"}, follow_redirects=False)
-    assert r.status_code == 303
+    r = client.post(f"/admin/api/purchases/{rid}/approve", headers=admin, json={"mode": "sumar"})
+    assert r.status_code == 200 and r.json()["ok"] is True
     me = client.get("/me", headers=h).json()
     assert me["plan"] == "1 GB mensual" and me["traffic_gb"] == 1 and me["pending_purchase"] is None
     assert me["expires_at"].endswith("Z")
     # aprobar otra vez no suma de nuevo
-    admin.post(f"/admin/purchases/{rid}/approve", data={"modo": "sumar"}, follow_redirects=False)
+    assert client.post(f"/admin/api/purchases/{rid}/approve", headers=admin,
+                       json={"mode": "sumar"}).status_code == 409
     assert client.get("/me", headers=h).json()["traffic_gb"] == 1
-    assert client.get("/admin/api/pending").json() == {"pending": 0}
+    assert client.get("/admin/api/overview", headers=admin).json()["stats"]["pending"] == 0
     with SessionLocal() as db:
         assert [a.action for a in db.scalars(select(AuditLog).order_by(AuditLog.id))] == ["solicitud", "aprobada"]
 
@@ -58,7 +60,8 @@ def test_reject_and_cancel(client, admin):
     h = register(client)
     plan_id = client.get("/plans").json()[0]["id"]
     rid = client.post("/purchases", headers=h, json={"plan_id": plan_id}).json()["id"]
-    admin.post(f"/admin/purchases/{rid}/reject", data={"motivo": "no llegó el pago"}, follow_redirects=False)
+    assert client.post(f"/admin/api/purchases/{rid}/reject", headers=admin,
+                       json={"reason": "no llegó el pago"}).status_code == 200
     hist = client.get("/purchases", headers=h).json()
     assert hist[0]["status"] == "rejected" and hist[0]["admin_note"] == "no llegó el pago"
     assert client.delete(f"/purchases/{rid}", headers=h).status_code == 409
@@ -83,34 +86,34 @@ def test_suspended_user_loses_access(client, admin):
     h = register(client)
     with SessionLocal() as db:
         uid = db.scalar(select(User.id))
-    admin.post(f"/admin/users/{uid}/suspend", data={}, follow_redirects=False)
+    assert client.post(f"/admin/api/users/{uid}/suspend", headers=admin).status_code == 200
     assert client.get("/me", headers=h).status_code == 403
     assert client.post("/auth/login", json={"email": "ana@correo.com", "password": "password123"}).status_code == 403
 
 
-def test_admin_requires_session_and_escapes_html(client, admin):
-    anon = client.__class__(client.app)
-    assert "Entrar" in anon.get("/admin/solicitudes").text
-    assert anon.get("/admin/api/pending").status_code == 401
-    assert anon.get("/admin/export/solicitudes.csv", follow_redirects=False).status_code == 303
-    h = register(client, "x@x.com")
-    client.post("/purchases", headers=h, json={"plan_id": 1, "contact": "<script>alert(1)</script>", "note": "=cmd|' /C calc'!A0"})
-    page = admin.get("/admin/solicitudes").text
-    assert "<script>alert(1)</script>" not in page and "&lt;script&gt;" in page
-    csv_text = admin.get("/admin/export/solicitudes.csv").text
-    assert "'=cmd" in csv_text  # sin fórmulas activas en Excel
+def test_old_html_panel_is_retired(client, admin):
+    """W8: el panel HTML (/admin, admin_web.py) ya no existe; redirige a la web."""
+    for path in ["/admin", "/admin/solicitudes", "/admin/clientes", "/admin/planes", "/admin/actividad",
+                 "/admin/sistema", "/admin/login"]:
+        r = client.get(path, follow_redirects=False)
+        assert r.status_code == 308, path
+        assert r.headers["location"] == "https://vpnmax.rhasoft.tech"
+    # el JSON sigue en pie, pero exige token de admin
+    assert client.get("/admin/api/overview").status_code == 401
+    assert client.get("/admin/api/overview", headers=admin).status_code == 200
 
 
-def test_admin_pages_render_and_plans_editable(client, admin):
+def test_admin_plans_editable_through_json_api(client, admin):
     register(client)
-    for path in ["/admin", "/admin/solicitudes", "/admin/clientes", "/admin/clientes?f=sinplan&q=ana", "/admin/planes",
-                 "/admin/actividad", "/admin/sistema"]:
-        r = admin.get(path)
-        assert r.status_code == 200, path
-        assert "186.242" not in r.text
-    admin.post("/admin/plans/create", data={"name": "10 GB", "days": 30, "traffic_gb": 10, "max_devices": 2, "price_cup": 1500}, follow_redirects=False)
+    r = client.post("/admin/api/plans", headers=admin,
+                    json={"name": "10 GB", "days": 30, "traffic_gb": 10, "max_devices": 2,
+                          "price_cup": 1500, "is_active": True})
+    assert r.status_code == 201
     assert "10 GB" in [p["name"] for p in client.get("/plans").json()]
-    admin.post("/admin/plans/1/update", data={"name": "1 GB mensual", "days": 30, "traffic_gb": 1, "max_devices": 1, "price_cup": 600, "activo": "0"}, follow_redirects=False)
+    plan_id = client.get("/plans").json()[0]["id"]
+    assert client.put(f"/admin/api/plans/{plan_id}", headers=admin,
+                      json={"name": "1 GB mensual", "days": 30, "traffic_gb": 1, "max_devices": 1,
+                            "price_cup": 600, "is_active": False}).status_code == 200
     assert "1 GB mensual" not in [p["name"] for p in client.get("/plans").json()]
 
 
@@ -125,6 +128,7 @@ def test_mail_sent_on_events_and_no_header_injection(client, admin, monkeypatch)
     h = register(client)
     rid = client.post("/purchases", headers=h, json={"plan_id": 1}).json()["id"]
     assert [m[0] for m in sent] == ["ana@correo.com", "jefe@vpnmax.com"]
-    admin.post(f"/admin/purchases/{rid}/approve", data={"modo": "sumar"}, follow_redirects=False)
+    assert client.post(f"/admin/api/purchases/{rid}/approve", headers=admin,
+                       json={"mode": "sumar"}).json()["mail_sent"] is True
     assert sent[-1][1].startswith("Plan activado") and "186." not in sent[-1][2]
     assert mailer.send("a@b.com\nBcc: x@y.com", "s", "t") is False  # cabecera con salto de línea rechazada

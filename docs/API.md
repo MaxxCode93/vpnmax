@@ -32,7 +32,7 @@ Tabla completa de rutas y esquemas en [`WEB_API_CONTRATO.md`](WEB_API_CONTRATO.m
 
 - Resumen, solicitudes (aprobar/rechazar/CSV), clientes (plan, días, ilimitado, cortar, suspender, admin,
   contraseña, eliminar, crear), planes (alta/edición/visible-oculto), auditoría y estado del sistema.
-- El panel HTML antiguo (`/admin`) sigue disponible hasta W8.
+- El panel HTML antiguo se retiró en W8: `/admin` (y cualquier `/admin/...` que no sea JSON) redirige a la web.
 
 ## Compra de planes (manual)
 1. La app muestra `/plans` a quien no tiene plan activo; el usuario elige uno → `POST /purchases`.

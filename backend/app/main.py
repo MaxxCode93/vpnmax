@@ -2,12 +2,15 @@ from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import RedirectResponse
 
+from .admin_api import router as admin_api_router
 from .config import settings
 from .db import Base, engine
 from .routers import account, auth, connection, devices, purchases, web_auth
-from .admin_api import router as admin_api_router
-from .admin_web import router as admin_router
+
+# El panel HTML antiguo (/admin) se retiró en W8: su sitio es la web.
+WEB_ADMIN_URL = "https://vpnmax.rhasoft.tech"
 
 
 @asynccontextmanager
@@ -34,11 +37,18 @@ app.include_router(account.router)
 app.include_router(devices.router)
 app.include_router(connection.router)
 app.include_router(purchases.router)
-# API JSON del panel para la web (solo cuentas con is_admin) y, aparte, el panel HTML antiguo.
+# API JSON del panel: lo consume la web y solo responde a cuentas con is_admin.
 app.include_router(admin_api_router)
-app.include_router(admin_router)
 
 
 @app.get("/health")
 def health():
     return {"status": "ok"}
+
+
+# W8: el panel HTML viejo (admin_web.py) ya no existe. Quien tenga un marcador antiguo
+# (/admin, /admin/solicitudes…) acaba en la web. Va al final para no tapar /admin/api/*.
+@app.get("/admin", include_in_schema=False)
+@app.get("/admin/{resto:path}", include_in_schema=False)
+def panel_retirado(resto: str = ""):
+    return RedirectResponse(WEB_ADMIN_URL, status_code=308)

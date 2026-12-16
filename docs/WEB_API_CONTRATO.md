@@ -21,7 +21,7 @@ Regla: **antes de usar un endpoint, leer su router y completar esta tabla.**
 | `GET /connection/profile?device=` (.ovpn) | Bearer access | Verificado; de la app OpenVPN. La web no lo usa |
 | `POST /connection/authenticate`, `/usage`, `GET /connection/peers` | Servidor VPN / token interno | **No son para la web** |
 | `POST /purchases` (`PurchaseIn`, 201), `GET /purchases` (últimas 20), `DELETE /purchases/{id}` | Bearer access | **Verificado** (`routers/purchases.py`), cableado en W3. Errores: 404 plan o solicitud no disponible, 403 cuenta suspendida, 409 ya hay una pendiente o ya fue resuelta |
-| `admin_web.py` | Sesión del panel actual | HTML en servidor; se analiza en W7 |
+| `admin_web.py` | — | **Retirado en W8.** Su lógica vive en `admin_api.py` (JSON). `/admin` redirige a la web |
 
 ## Esquemas verificados (`backend/app/schemas.py`) y su espejo en `web/src/lib/api/types.ts`
 
@@ -98,11 +98,11 @@ Lista todos los dispositivos de la cuenta, el más reciente primero: `name`, `pl
 
 ## API admin (B4): `/admin/api/*`
 
-Escrito en `backend/app/admin_api.py` (router `admin-api`), incluido en `main.py` **antes** del panel HTML.
+Escrito en `backend/app/admin_api.py` (router `admin-api`). Es el **único** panel desde W8: `admin_web.py` y
+`admin_ui.py` se eliminaron y las rutas antiguas `/admin` redirigen (308) a la web.
 Autenticación: `Authorization: Bearer <access>` de una cuenta con `users.is_admin = TRUE`.
 Sin token → 401; con token de una cuenta normal → 403 «Solo para administradores».
 Todas las acciones escriben `AuditLog` con el correo del admin como `actor`. Fechas siempre con `Z`.
-El panel HTML antiguo (`/admin`, `admin_web.py`) sigue funcionando igual; su `/admin/api/pending` no cambia.
 
 | Método y ruta | Cuerpo | Respuesta |
 |---|---|---|

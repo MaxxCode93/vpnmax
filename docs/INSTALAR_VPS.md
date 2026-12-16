@@ -235,8 +235,8 @@ WG_SERVER_PUBLIC_KEY=<CONTENIDO_DE_/etc/wireguard/wg0.pub>
 # Clave interna: la usan los scripts de sincronización y los endpoints internos
 INTERNAL_TOKEN=CAMBIA_ESTO_POR_OTRA_CADENA_LARGA
 
-# Panel de administración
-ADMIN_USERNAME=admin
+# Panel de administración: ya no hay usuario/clave aparte (W8).
+# El rol se da con:  sudo -u vpnmax .venv/bin/python -m app.admin admin correo@ejemplo.com
 
 # Correo saliente (127.0.0.1:25 sin TLS si instalaste iRedMail; vacío = no envía)
 SMTP_HOST=127.0.0.1
@@ -267,18 +267,18 @@ python3 -c "import secrets; print(secrets.token_urlsafe(48))"
 python3 -c "import secrets; print(secrets.token_hex(24))"
 ```
 
-### Clave del panel de administración
+### Cuenta de administración (W7/W8)
+
+Ya no hay usuario/clave aparte para el panel: el panel es la web (`https://vpnmax.rhasoft.tech`) y entra
+quien tenga `users.is_admin = true`. Para marcar la primera cuenta:
 
 ```bash
-sudo -u vpnmax /opt/vpnmax/backend/.venv/bin/python -c "
-import sys; sys.path.insert(0,'/opt/vpnmax/backend')
-from app.security import hash_password
-print(hash_password('LA_CLAVE_QUE_QUIERAS_PARA_ADMIN'))
-" > /opt/vpnmax/admin.hash
-chmod 600 /opt/vpnmax/admin.hash && chown vpnmax:vpnmax /opt/vpnmax/admin.hash
+cd /opt/vpnmax/backend
+sudo -u vpnmax .venv/bin/python -m app.admin admin TU_CORREO@ejemplo.com
 ```
 
-El panel estará en `https://api.<DOMINIO>/admin` (usuario `admin`).
+El `/opt/vpnmax/admin.hash` del panel HTML antiguo ya no se usa (se puede borrar). `/admin` en la API
+redirige a la web.
 
 ### El archivo del token interno (para los scripts de sincronización)
 
@@ -475,9 +475,9 @@ systemctl reload ssh
   ```
   y si cambió la web: repetir el `npm ci && npm run build` y el `rsync` a `/var/www/vpnmax`.
 - **Copias**: guarda `/opt/vpnmax/backend/.env`, `/etc/vpnmax/internal.token`,
-  `/opt/vpnmax/admin.hash`, `/etc/amnezia/amneziawg/`, `/etc/wireguard/`, `/etc/ssl/vpnmax/` y un
+  `/etc/amnezia/amneziawg/`, `/etc/wireguard/`, `/etc/ssl/vpnmax/` y un
   volcado de la base de datos (`mysqldump vpnmax > vpnmax.sql`).
-- **Panel de admin**: `https://api.<DOMINIO>/admin` (aprobar compras, usuarios, planes).
+- **Panel de admin**: `https://vpnmax.<DOMINIO>` → pestaña **Admin** (aprobar compras, usuarios, planes).
 
 ---
 
@@ -492,7 +492,7 @@ scp -r root@186.242.208.72:/etc/amnezia/amneziawg /etc/amnezia/
 scp -r root@186.242.208.72:/etc/wireguard/wg0.conf /etc/wireguard/
 scp -r root@186.242.208.72:/etc/systemd/system/{vpnmax-api.service,vpnmax-awg-sync.*,vpnmax-wg-sync.*,awg-quick@.service} /etc/systemd/system/
 scp -r root@186.242.208.72:/usr/local/bin/{awg,awg-quick,amneziawg-go} /usr/local/bin/
-scp -r root@186.242.208.72:/opt/vpnmax/{awg-sync.py,wg-sync.py,admin.hash} /opt/vpnmax/
+scp -r root@186.242.208.72:/opt/vpnmax/{awg-sync.py,wg-sync.py} /opt/vpnmax/
 scp -r root@186.242.208.72:/etc/vpnmax /etc/
 scp -r root@186.242.208.72:/etc/ssl/vpnmax /etc/ssl/
 ```
