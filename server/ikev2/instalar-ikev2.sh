@@ -116,7 +116,8 @@ principal() {
   paso "1/6 Paquetes"
   export DEBIAN_FRONTEND=noninteractive
   apt-get update -q
-  apt-get install -y -q strongswan strongswan-pki strongswan-swanctl charon-systemd \
+  # Sin el metapaquete `strongswan`: arrastra strongswan-starter (el demonio antiguo), que choca con charon-systemd.
+  apt-get install -y -q strongswan-pki strongswan-swanctl charon-systemd \
     libcharon-extauth-plugins libcharon-extra-plugins libstrongswan-extra-plugins iptables
 
   paso "2/6 CA y certificado del servidor"
@@ -127,8 +128,10 @@ principal() {
 
   paso "3/6 Conexión IKEv2"
   escribir_conexion "$servidor"
-  systemctl enable --now strongswan 2>/dev/null || systemctl enable --now strongswan-starter
-  systemctl restart strongswan 2>/dev/null || systemctl restart strongswan-starter
+  # Un solo demonio puede usar UDP 500/4500: charon-systemd (strongswan.service), no el starter antiguo.
+  systemctl disable --now strongswan-starter 2>/dev/null || true
+  systemctl enable strongswan
+  systemctl restart strongswan
   sleep 2
   swanctl --load-all
 
