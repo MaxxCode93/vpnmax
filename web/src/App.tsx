@@ -5,6 +5,7 @@ import { Account } from '@/pages/Account'
 import { Connect } from '@/pages/Connect'
 import { Design } from '@/pages/Design'
 import { Home } from '@/pages/Home'
+import { Privacy, Terms } from '@/pages/Legal'
 import { Login } from '@/pages/Login'
 import { NotFound } from '@/pages/NotFound'
 import { Plans } from '@/pages/Plans'
@@ -18,6 +19,8 @@ export function App() {
         <Route path="entrar" element={<Login />} />
         <Route path="registro" element={<Register />} />
         <Route path="planes" element={<Plans />} />
+        <Route path="privacidad" element={<Privacy />} />
+        <Route path="terminos" element={<Terms />} />
         <Route element={<RequireAuth />}>
           <Route path="cuenta" element={<Account />} />
           <Route path="conectar" element={<Connect />} />

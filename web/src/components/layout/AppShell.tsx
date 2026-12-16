@@ -41,7 +41,11 @@ export function AppShell() {
       </main>
 
       <footer className="border-t border-line-soft">
-        <div className="mx-auto w-full max-w-5xl px-5 py-6 text-sm text-muted">© 2026 VPN Max</div>
+        <div className="mx-auto flex w-full max-w-5xl flex-wrap gap-x-6 gap-y-2 px-5 py-6 text-sm text-muted">
+          <span>© 2026 VPN Max</span>
+          <Link to="/privacidad">Privacidad</Link>
+          <Link to="/terminos">Términos</Link>
+        </div>
       </footer>
     </div>
   )
