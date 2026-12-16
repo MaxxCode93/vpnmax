@@ -77,8 +77,8 @@ const REASONS = [
   },
   {
     Icon: Gauge,
-    title: 'Cuota clara en CUP',
-    detail: 'Ves GB usados y días restantes cuando quieras.',
+    title: 'Ping de baja latencia',
+    detail: 'Conexión estable para juegos y videollamadas.',
   },
   {
     Icon: Layers,
