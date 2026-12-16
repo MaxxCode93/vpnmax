@@ -1,0 +1,10 @@
+[Unit]
+Description=VPN Max: sincronizacion de IKEv2 cada 20 segundos
+
+[Timer]
+OnBootSec=40
+OnUnitActiveSec=20
+Unit=vpnmax-ikev2-sync.service
+
+[Install]
+WantedBy=timers.target

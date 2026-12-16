@@ -1,0 +1,7 @@
+[Unit]
+Description=VPN Max: sincroniza credenciales IKEv2 (strongSwan) y contabiliza consumo
+After=network-online.target strongswan.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/python3 /opt/vpnmax/ikev2-sync.py
