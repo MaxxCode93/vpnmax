@@ -505,11 +505,20 @@ certificado de Let's Encrypt (emitirlo de nuevo en el VPS nuevo: paso 7).
 
 ---
 
-## 14. Lo que queda pendiente (IKEv2)
+## 14. IKEv2 (modo opcional, Android 11+)
 
-El código de IKEv2 ya está en el repo (backend y app) pero **no está configurado en el servidor**:
-necesita strongSwan y dos ajustes en el `.env` (`IKEV2_SERVER` y `IKEV2_CA_FILE`). Mientras
-falten, la app no lo ofrece. Se monta cuando se decida (ver `docs/PLAN_PROTOCOLOS.md`).
+El código de IKEv2 ya está en el repo (backend y app). En el servidor hace falta strongSwan, y **hasta que pongas
+`IKEV2_SERVER` en el `.env` la app no lo ofrece**. Todo lo hace un script:
+
+```bash
+cd /opt/vpnmax/src && git pull
+# Prepara todo con el modo aún OCULTO (usa la IP del VPS, o un nombre DNS sin proxy de Cloudflare):
+sudo bash server/ikev2/instalar-ikev2.sh <IP_DEL_VPS>
+# Cuando el sync de consumo funcione y hayas probado con un móvil, actívalo:
+sudo bash server/ikev2/instalar-ikev2.sh <IP_DEL_VPS> --activar
+```
+
+Abre UDP 500 y 4500 (el script lo hace si usas `ufw`). Detalles y pruebas pendientes: `docs/PLAN_PROTOCOLOS.md` §7b.
 
 OpenVPN (puerto 443/udp) es el método antiguo: si no lo usas, no hace falta montarlo (la app
 usa AmneziaWG y WireGuard). Si lo usas, cópialo del servidor viejo: `/etc/openvpn/server/` y

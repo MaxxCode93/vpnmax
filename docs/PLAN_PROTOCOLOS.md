@@ -235,7 +235,9 @@ Los mismos 5 pasos sirven de plantilla para cualquier interfaz futura.
 
 ## 7b. Runbook del servidor para IKEv2 (Fase 3) — **manual, sin probar**
 
-> Escrito sin acceso al VPS: son los pasos y ajustes esperables de strongSwan, **no** una receta verificada. Hasta que
+> **Atajo:** `sudo bash server/ikev2/instalar-ikev2.sh <IP> [--activar]` hace los pasos 1-4 (y la instalación del sync).
+> Escrito sin acceso al VPS; ver el aviso de la cabecera del script para qué se probó.
+> Los pasos de abajo son el detalle manual. Hasta que
 > termine, **no** definir `IKEV2_SERVER` (el modo sigue oculto).
 
 1. **Paquetes y red:** `strongswan` + `strongswan-swanctl` (y `charon-systemd`). Abrir **UDP 500 y 4500**. Mismo
@@ -259,14 +261,21 @@ Los mismos 5 pasos sirven de plantilla para cualquier interfaz futura.
    }
    pools { vpnmax-pool { addrs = 10.66.68.0/24; dns = 1.1.1.1, 9.9.9.9 } }
    ```
-4. **Sincronización de credenciales:** una variante del script de peers que consulte
-   `GET /connection/peers?proto=ikev2` y regenere un archivo `secrets { eap-<usuario> { id = <usuario>; secret = "<clave>" } }`
-   (permisos 600) y ejecute `swanctl --load-creds`. A quien ya **no** venga en la lista hay que **terminarle la sesión
-   activa** (`swanctl --terminate --ike ...`), porque quitar el secreto no corta una sesión ya abierta.
-5. **Medición de consumo (imprescindible):** en cada pasada, leer los bytes por sesión (`swanctl --list-sas`; el
-   formato exacto **hay que verificarlo en la versión instalada**), asociarlos al usuario EAP → correo (los peers traen
-   `email`) y enviar la **diferencia** a `POST /connection/usage` con `X-Internal-Token`. Sin esto, IKEv2 permite
-   saltarse la cuota.
+4. **Sincronización de credenciales y consumo (script ya escrito):** `server/sync/ikev2-sync.py` (hermano de
+   `wg-sync.py`) con `server/systemd/vpnmax-ikev2-sync.{service,timer}` (cada **20 s**). Instalación igual que
+   `wg-sync`:
+   ```
+   cp /opt/vpnmax/src/server/sync/ikev2-sync.py /opt/vpnmax/ikev2-sync.py && chmod 755 /opt/vpnmax/ikev2-sync.py
+   cp /opt/vpnmax/src/server/systemd/vpnmax-ikev2-sync.* /etc/systemd/system/
+   systemctl daemon-reload && systemctl enable --now vpnmax-ikev2-sync.timer
+   ```
+   Qué hace: regenera `/etc/swanctl/conf.d/vpnmax-secrets.conf` (0600) y lo recarga solo si cambió, **termina las
+   sesiones** de quien ya no está en la lista y manda a `/connection/usage` el delta de bytes por sesión.
+5. **Contrastar antes de fiarse:** probado en strongSwan 5.9.13 (conexión real entre dos SAs en un entorno de pruebas):
+   la cabecera de la IKE SA, la línea `remote`, `--load-creds --clear` y `--terminate --ike-id`. **Sin probar:** las líneas
+   `in/out ... bytes` de la CHILD SA, de las que sale el consumo. Con un móvil conectado, compara `swanctl --list-sas` con el
+   ejemplo de `backend/tests/test_ikev2_sync.py` y, si difiere, ajusta `parse_sas` (y su test). Hueco conocido: los
+   bytes de una sesión que se abre y se cierra entre dos pasadas (menos de 20 s) no se cuentan.
 6. En el `.env` de la API: `IKEV2_SERVER=<nombre o IP del certificado>` y, si hace falta, `IKEV2_CA_FILE`. Reiniciar
    `vpnmax-api`. `/connection/protocols` debe listar `ikev2`.
 7. Probar con un móvil Android 11+: aceptar el diálogo de VPN, conectar, comprobar que el consumo sube y que al agotar
@@ -327,6 +336,7 @@ DataStore, dibujo propio en `Canvas` en vez de imágenes o Lottie.
 | 2026-12-16 | 1 | **Fase 1 cerrada**: el dueño compiló, preparó `wg0` (§7), activó `WG_SERVER_PUBLIC_KEY` y probó los dos modos en móvil: todo funciona. Fusionado en `main` (`56eb454`) | Falta anotar el tamaño del APK. Siguiente: decidir Fase 2 (OpenVPN) o Fase 3 (IKEv2) |
 
 | 2026-12-16 | 3 | Código de la Fase 3 (IKEv2) en la rama `feature/ikev2`: backend (`/connection/ikev2`, `peers?proto=ikev2`, columnas EAP) con **27 tests pasando**; app (`Ikev2Engine`, `VpnStopReceiver`, consentimiento del sistema, mosaico de tráfico oculto) **sin compilar**. API de Android verificada en la documentación | Falta compilar, montar strongSwan y medición (§7b) y probar en Android 11+ |
+| 2026-12-16 | 3 | Fusionado en `main` (PR #7) por el dueño. Escrito `server/sync/ikev2-sync.py` + units systemd (parser con 5 tests; **formato de `swanctl` sin contrastar**) | Instalar en el VPS (§7b), contrastar la salida de `swanctl --list-sas` y probar |
 
 ## 12. Preguntas abiertas para el dueño
 
