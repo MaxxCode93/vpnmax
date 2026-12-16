@@ -73,7 +73,9 @@ import cu.maxwell.vpnmax.core.network.ApiClient
 import cu.maxwell.vpnmax.core.network.Purchase
 import cu.maxwell.vpnmax.core.network.UserMessages
 import cu.maxwell.vpnmax.core.util.Format
-import cu.maxwell.vpnmax.core.vpn.AwgEngine
+import cu.maxwell.vpnmax.core.vpn.ProtocolStore
+import cu.maxwell.vpnmax.core.vpn.VpnEngines
+import cu.maxwell.vpnmax.core.vpn.VpnProtocol
 import cu.maxwell.vpnmax.ui.components.InkBackground
 import cu.maxwell.vpnmax.ui.components.LinkState
 import cu.maxwell.vpnmax.ui.components.LogoMark
@@ -95,7 +97,11 @@ private const val TAG = "VpnMax"
 fun StatusScreen(api: ApiClient, tokenStore: TokenStore, onLogout: () -> Unit) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    val engine = remember { AwgEngine.get(context) }
+    // Modo de conexión: lo elegido por el usuario, siempre limitado a lo que el servidor ofrece ahora.
+    var chosenProtocol by remember { mutableStateOf(ProtocolStore.get(context)) }
+    var availableProtocols by remember { mutableStateOf(listOf(VpnProtocol.DEFAULT)) }
+    val protocol = chosenProtocol.takeIf { it in availableProtocols } ?: VpnProtocol.DEFAULT
+    val engine = remember(protocol) { VpnEngines.forProtocol(context, protocol) }
     val engineUp by engine.isUp.collectAsState()
     val started = rememberIsStarted()
     val ping by rememberPing()
@@ -104,7 +110,7 @@ fun StatusScreen(api: ApiClient, tokenStore: TokenStore, onLogout: () -> Unit) {
     var notice by remember { mutableStateOf<Notice?>(null) }
     var lastNotice by remember { mutableStateOf(Notice("")) }
     var busy by remember { mutableStateOf(false) }
-    var tunnelUp by remember { mutableStateOf(engine.refreshState().name == "UP") }
+    var tunnelUp by remember { mutableStateOf(engine.isRunning()) }
     var showAbout by remember { mutableStateOf(false) }
     var showAccount by remember { mutableStateOf(false) }
     var confirmLogout by remember { mutableStateOf(false) }
@@ -221,9 +227,9 @@ fun StatusScreen(api: ApiClient, tokenStore: TokenStore, onLogout: () -> Unit) {
         busy = true
         scope.launch {
             try {
-                val raw = withContext(Dispatchers.IO) { api.amneziawgConfig() }
+                val raw = withContext(Dispatchers.IO) { api.connectionConfig(protocol) }
                 withContext(Dispatchers.IO) { engine.connect(raw) }
-                tunnelUp = engine.refreshState().name == "UP"
+                tunnelUp = engine.isRunning()
                 if (!tunnelUp) notice = Notice("El túnel no arrancó. Inténtalo de nuevo.")
             } catch (e: CancellationException) {
                 throw e
@@ -241,7 +247,7 @@ fun StatusScreen(api: ApiClient, tokenStore: TokenStore, onLogout: () -> Unit) {
         scope.launch {
             try {
                 withContext(Dispatchers.IO) { engine.disconnect() }
-                tunnelUp = engine.refreshState().name == "UP"
+                tunnelUp = engine.isRunning()
                 // El servidor suma el consumo cada minuto: la cuota se vuelve a leer varias veces.
                 settleTick++
             } catch (e: CancellationException) {
@@ -338,6 +344,20 @@ fun StatusScreen(api: ApiClient, tokenStore: TokenStore, onLogout: () -> Unit) {
     // Cuenta: al abrir y cada vez que la app vuelve a primer plano.
     LaunchedEffect(started) {
         if (started) loadAccount()
+    }
+
+    // Modos de conexión que el servidor ofrece. Si falla, se queda lo que había (solo el modo por defecto).
+    LaunchedEffect(started) {
+        if (!started) return@LaunchedEffect
+        try {
+            val ids = withContext(Dispatchers.IO) { api.protocols() }
+            val list = ids.mapNotNull { VpnProtocol.fromId(it) }
+            availableProtocols = list.ifEmpty { listOf(VpnProtocol.DEFAULT) }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Log.w(TAG, "no se pudo leer la lista de modos", e)
+        }
     }
 
     val ready0 = accountUi as? AccountUi.Ready
@@ -539,8 +559,9 @@ fun StatusScreen(api: ApiClient, tokenStore: TokenStore, onLogout: () -> Unit) {
                         .fillMaxWidth(),
                     contentAlignment = Alignment.Center,
                 ) {
-                    // Altura que queda tras el titular y el subtítulo (~76 dp).
-                    val button = (maxHeight - 76.dp).coerceIn(150.dp, 236.dp)
+                    // Altura que queda tras el titular y el subtítulo (~76 dp) y, si lo hay, el selector.
+                    val showSelector = availableProtocols.size > 1
+                    val button = (maxHeight - 76.dp - if (showSelector) 44.dp else 0.dp).coerceIn(150.dp, 236.dp)
                     Column(horizontalAlignment = Alignment.CenterHorizontally) {
                         Box(
                             modifier = Modifier.size(button),
@@ -579,6 +600,18 @@ fun StatusScreen(api: ApiClient, tokenStore: TokenStore, onLogout: () -> Unit) {
                             maxLines = 1,
                             modifier = Modifier.padding(top = 2.dp),
                         )
+                        if (showSelector) {
+                            ProtocolSelector(
+                                options = availableProtocols,
+                                selected = protocol,
+                                enabled = !tunnelUp && !busy,
+                                onSelect = {
+                                    chosenProtocol = it
+                                    ProtocolStore.set(context, it)
+                                },
+                                modifier = Modifier.padding(top = 10.dp),
+                            )
+                        }
                     }
                 }
 

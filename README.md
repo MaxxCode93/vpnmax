@@ -47,10 +47,12 @@ plan activo. Cuando vence o se agota la cuota, el sincronizador **retira el peer
 | GET | `/me` | token | correo, plan, caducidad (UTC con `Z`), GB usados/restantes, `devices_used`, `unlimited` (solo access token) |
 | GET | `/plans` | público | catálogo con precios en CUP |
 | GET | `/connection/profile` | token | perfil OpenVPN (respaldo de escritorio; la app ya no lo ofrece) |
+| GET | `/connection/protocols` | token | modos de conexión que el servidor ofrece ahora (`amneziawg`, y `wireguard` si está listo) |
 | GET | `/connection/amneziawg` | token | **config del túnel de este dispositivo** (claves + IP fija) |
+| GET | `/connection/wireguard` | token | config WireGuard estándar del mismo dispositivo (503 si el modo no está listo) |
 | POST | `/connection/authenticate` | interno | valida usuario/clave para OpenVPN |
 | POST | `/connection/usage` | interno | suma el consumo de una sesión |
-| GET | `/connection/peers` | interno | peers que deben existir en `awg0` |
+| GET | `/connection/peers?proto=` | interno | peers que deben existir en `awg0` (por defecto) o `wg0` |
 
 Los endpoints internos exigen la cabecera `X-Internal-Token` (valor en `.env` y `/etc/vpnmax/internal.token`).
 
@@ -78,7 +80,7 @@ docker exec vpnmax-api python -m app.admin cut     cliente@correo.com
 app/                          cliente Android (Compose, Material 3)
 ├─ core/crypto/               TokenStore (EncryptedSharedPreferences + Keystore)
 ├─ core/network/              ApiClient (OkHttp + CertificatePinner), TlsPinning
-├─ core/vpn/                  AwgConfig (parser), AwgEngine (motor AmneziaWG vía VpnService)
+├─ core/vpn/                  VpnProtocol/VpnEngine/VpnEngines (modos), AwgEngine (motor AmneziaWG y WireGuard)
 └─ ui/                        tema "aurora nocturna", componentes propios, login y estado
 backend/                      API FastAPI
 ├─ app/routers/               auth · account · connection
@@ -89,7 +91,7 @@ backend/                      API FastAPI
 └─ app/admin.py               CLI de administración
 tunnel/                       módulo nativo oficial amneziawg-android (vendorizado, Apache-2.0)
 gradle/libs.versions.toml     version catalog: una sola fuente de versiones
-docs/                         PLAN.md (fases y decisiones), API.md, DECISIONES.md
+docs/                         PLAN_PROTOCOLOS.md (plan maestro multi-protocolo), PLAN.md, API.md, DECISIONES.md
 .github/workflows/            build.yml (debug) y release.yml (APK firmado + asset)
 ```
 
@@ -120,6 +122,9 @@ y publica el APK como asset de una release. Tamaño actual: **~5 MB**.
 - Pendiente de hardening (ver roadmap): `ufw`, 2FA en el panel, backups cifrados fuera del VPS.
 
 ## Roadmap
+
+> Modos de conexión adicionales (WireGuard, OpenVPN, IKEv2…): ver [`docs/PLAN_PROTOCOLOS.md`](docs/PLAN_PROTOCOLOS.md),
+> que es el documento maestro y lleva el registro de progreso.
 
 1. **F2** — registro dentro de la app, consumo en vivo y estados de error finos.
 2. **F3** — kill switch, reconexión automática y notificación persistente del túnel.

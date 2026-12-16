@@ -4,7 +4,14 @@ from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from ..awg import allocate_ip, build_config, generate_keypair
+from ..awg import (
+    allocate_ip,
+    build_config,
+    build_wireguard_config,
+    generate_keypair,
+    wireguard_enabled,
+    wireguard_ip,
+)
 from ..config import settings
 from ..db import get_db
 from ..models import Device, Plan, Subscription, User
@@ -109,13 +116,24 @@ def _internal(request: Request) -> None:
         raise HTTPException(status_code=401, detail="Token interno inválido")
 
 
-@router.get("/amneziawg")
-def amneziawg(
-    device: str = "android",
-    user: User = Depends(current_user),
-    db: Session = Depends(get_db),
-):
-    """Config AmneziaWG del dispositivo. Crea sus claves e IP fija la primera vez."""
+PROTOCOLS = ("amneziawg", "wireguard")
+
+
+@router.get("/protocols")
+def protocols(user: User = Depends(current_user)):
+    """Modos de conexión que el servidor ofrece ahora. La app solo muestra estos."""
+    out = [{"id": "amneziawg", "name": "AmneziaWG"}]
+    if wireguard_enabled():
+        out.append({"id": "wireguard", "name": "WireGuard"})
+    return out
+
+
+def _device_for_config(user: User, device: str, db: Session) -> Device:
+    """Dispositivo del usuario listo para entregar config (claves e IP fija incluidas).
+
+    Es común a todos los modos: un plan = un dispositivo, sea cual sea el protocolo.
+    Valida plan activo, cuota, límite de dispositivos y revocación.
+    """
     sub = active_subscription(db, user)
     if sub is None:
         raise HTTPException(status_code=402, detail="Sin plan activo: paga y el admin lo activa")
@@ -157,17 +175,49 @@ def amneziawg(
         row.wg_ip = row.wg_ip or allocate_ip(db)
         db.commit()
 
+    return row
+
+
+def _config_response(body: str, device: str) -> Response:
     return Response(
-        content=build_config(row, user.email),
+        content=body,
         media_type="text/plain",
         headers={"Content-Disposition": f'attachment; filename="vpnmax-{device}.conf"'},
     )
 
 
+@router.get("/amneziawg")
+def amneziawg(
+    device: str = "android",
+    user: User = Depends(current_user),
+    db: Session = Depends(get_db),
+):
+    """Config AmneziaWG del dispositivo. Crea sus claves e IP fija la primera vez."""
+    row = _device_for_config(user, device, db)
+    return _config_response(build_config(row, user.email), device)
+
+
+@router.get("/wireguard")
+def wireguard(
+    device: str = "android",
+    user: User = Depends(current_user),
+    db: Session = Depends(get_db),
+):
+    """Config WireGuard estándar del mismo dispositivo (mismas claves, subred propia)."""
+    if not wireguard_enabled():
+        raise HTTPException(status_code=503, detail="Este modo de conexión no está disponible")
+    row = _device_for_config(user, device, db)
+    return _config_response(build_wireguard_config(row, user.email), device)
+
+
 @router.get("/peers")
-def peers(request: Request, db: Session = Depends(get_db)):
-    """Peers que deben estar en awg0: solo planes activos, sin vencer y con saldo."""
+def peers(request: Request, proto: str = "amneziawg", db: Session = Depends(get_db)):
+    """Peers que deben estar en la interfaz del modo (`awg0` o `wg0`): solo planes activos, sin vencer y con saldo."""
     _internal(request)
+    if proto not in PROTOCOLS:
+        raise HTTPException(status_code=400, detail="Protocolo desconocido")
+    if proto == "wireguard" and not wireguard_enabled():
+        return []
     out = []
     subs = db.scalars(
         select(Subscription).where(Subscription.is_active.is_(True))
@@ -188,7 +238,7 @@ def peers(request: Request, db: Session = Depends(get_db)):
             out.append(
                 {
                     "public_key": device.wg_public_key,
-                    "ip": device.wg_ip,
+                    "ip": wireguard_ip(device.wg_ip) if proto == "wireguard" else device.wg_ip,
                     "email": user.email,
                     "device": device.name,
                 }

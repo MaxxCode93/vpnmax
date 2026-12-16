@@ -19,7 +19,7 @@ import java.io.ByteArrayInputStream
  * API (clave privada, IP fija, parámetros de ofuscación y peer del servidor).
  * La app deja de necesitar OpenVPN Connect.
  */
-class AwgEngine private constructor(context: Context) {
+class AwgEngine private constructor(context: Context) : VpnEngine {
 
     private val appContext = context.applicationContext
     private val backend: Backend = GoBackend(appContext)
@@ -35,7 +35,7 @@ class AwgEngine private constructor(context: Context) {
      * `true` mientras el túnel está arriba. Cambia también cuando se detiene desde fuera de
      * la pantalla (botón "Detener" de la notificación), por eso la interfaz lo observa.
      */
-    val isUp: StateFlow<Boolean> = _isUp.asStateFlow()
+    override val isUp: StateFlow<Boolean> = _isUp.asStateFlow()
 
     init {
         // Notificación persistente con el botón de detener mientras haya túnel.
@@ -53,7 +53,7 @@ class AwgEngine private constructor(context: Context) {
      * Lanza si la config no se puede interpretar; el llamador decide qué mostrar.
      */
     @Throws(Exception::class)
-    fun connect(rawConfig: String) {
+    override fun connect(rawConfig: String) {
         val config = Config.parse(ByteArrayInputStream(rawConfig.toByteArray()))
         backend.setState(tunnel, Tunnel.State.UP, config)
         currentState = backend.getState(tunnel)
@@ -62,11 +62,13 @@ class AwgEngine private constructor(context: Context) {
 
     /** Baja el túnel (no toca la configuración guardada en el servidor). */
     @Throws(Exception::class)
-    fun disconnect() {
+    override fun disconnect() {
         backend.setState(tunnel, Tunnel.State.DOWN, null)
         currentState = backend.getState(tunnel)
         _isUp.value = currentState == Tunnel.State.UP
     }
+
+    override fun isRunning(): Boolean = refreshState() == Tunnel.State.UP
 
     /** Refresca el estado real sin cambiar nada, para pintar la pantalla. */
     fun refreshState(): Tunnel.State {
@@ -94,7 +96,7 @@ class AwgEngine private constructor(context: Context) {
      * Bytes totales (recibidos, enviados) desde que subió el túnel, o `null`
      * si no se pueden leer. La interfaz lo usa para calcular la velocidad en vivo.
      */
-    fun traffic(): Pair<Long, Long>? {
+    override fun traffic(): Pair<Long, Long>? {
         return try {
             val stats = backend.getStatistics(tunnel)
             Pair(stats.totalRx(), stats.totalTx())
