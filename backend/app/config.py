@@ -30,6 +30,13 @@ class Settings(BaseSettings):
     admin_password_hash: str = ""
     admin_password_file: str = "/opt/vpnmax/admin.hash"
 
+    # Orígenes de la web que pueden llamar a la API desde el navegador (separados por comas).
+    # En desarrollo añadir http://localhost:5173
+    web_origins: str = "https://vpnmax.rhasoft.tech"
+    # SameSite de la cookie de sesión de la web. "lax" mientras web y API sean del mismo sitio
+    # (vpnmax.rhasoft.tech y api.rhasoft.tech). Solo "none" si se prueba desde otro sitio.
+    web_cookie_samesite: str = "lax"
+
     # Correo saliente (el servidor de correo del VPS). Sin smtp_host no se envía nada.
     smtp_host: str = ""
     smtp_port: int = 25

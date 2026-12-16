@@ -43,6 +43,16 @@ class Me(BaseModel):
     devices_used: int | None = None
     # Solicitud de compra en espera de un admin (la app muestra "pendiente de aprobación").
     pending_purchase: PurchaseOut | None = None
+    # Ciclo actual: cuándo empezó y cuántos días trae en total. Los días y los GB de cada
+    # compra se SUMAN al plan activo, así que `plan` es el último plan comprado y
+    # `days_total`/`traffic_gb` son el acumulado del ciclo que arrancó en `started_at`.
+    started_at: str | None = None
+    days_total: int | None = None
+    days_left: int | None = None
+    # Sin plan activo pero con historia: último plan que tuvo y cuándo terminó. Permite
+    # distinguir "se venció" de "nunca tuvo plan" (la app lo ignora; la web lo muestra).
+    expired_plan: str | None = None
+    expired_at: str | None = None
 
 
 class PlanOut(BaseModel):
@@ -59,3 +69,10 @@ class UsageIn(BaseModel):
     email: EmailStr
     rx_bytes: int = 0
     tx_bytes: int = 0
+
+
+class UsageDayOut(BaseModel):
+    """Consumo de un día (UTC) del histórico de la web."""
+
+    day: str  # YYYY-MM-DD
+    bytes: int

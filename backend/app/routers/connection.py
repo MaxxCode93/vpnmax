@@ -14,7 +14,7 @@ from ..awg import (
 )
 from ..config import settings
 from ..db import get_db
-from ..models import Device, Plan, Subscription, User
+from ..models import Device, Plan, Subscription, UsageDaily, User
 from ..ovpn import build_profile
 from ..schemas import Credentials, UsageIn
 from ..security import verify_password
@@ -101,7 +101,20 @@ def usage(request: Request, payload: UsageIn, db: Session = Depends(get_db)):
     if sub is None:
         return {"ok": False, "reason": "sin plan activo"}
 
-    sub.traffic_used_bytes += max(0, payload.rx_bytes) + max(0, payload.tx_bytes)
+    delta = max(0, payload.rx_bytes) + max(0, payload.tx_bytes)
+    sub.traffic_used_bytes += delta
+
+    # Histórico diario (UTC) para los gráficos de la web: se suma al día de hoy.
+    if delta > 0:
+        today = datetime.utcnow().date()
+        daily = db.scalar(
+            select(UsageDaily).where(UsageDaily.user_id == user.id, UsageDaily.day == today)
+        )
+        if daily is None:
+            daily = UsageDaily(user_id=user.id, day=today, bytes=0)
+            db.add(daily)
+        daily.bytes += delta
+
     db.commit()
     return {
         "ok": True,
@@ -132,7 +145,8 @@ def _device_for_config(user: User, device: str, db: Session) -> Device:
     """Dispositivo del usuario listo para entregar config (claves e IP fija incluidas).
 
     Es común a todos los modos: un plan = un dispositivo, sea cual sea el protocolo.
-    Valida plan activo, cuota, límite de dispositivos y revocación.
+    Valida plan activo, cuota y límite de dispositivos; un nombre revocado se
+    reutiliza con claves nuevas.
     """
     sub = active_subscription(db, user)
     if sub is None:
@@ -164,8 +178,22 @@ def _device_for_config(user: User, device: str, db: Session) -> Device:
         db.add(row)
         db.commit()
 
+    # Un dispositivo revocado puede volver a usarse con el mismo nombre: se le dan
+    # claves nuevas (la configuración del teléfono perdido deja de valer) y vuelve a
+    # contar en el límite de dispositivos del plan.
     if row.revoked_at is not None:
-        raise HTTPException(status_code=403, detail="Dispositivo revocado")
+        activos = [d for d in rows if d.revoked_at is None]
+        if len(activos) >= limit:
+            raise HTTPException(
+                status_code=409,
+                detail=f"Tu plan permite {limit} dispositivo(s). Revoca uno o cambia de plan.",
+            )
+        private_key, public_key = generate_keypair()
+        row.revoked_at = None
+        row.wg_private_key = private_key
+        row.wg_public_key = public_key
+        row.created_at = datetime.utcnow()
+        db.commit()
 
     # Dispositivo creado antes por el perfil OpenVPN: le faltan claves/IP de AmneziaWG.
     if not row.wg_private_key or not row.wg_public_key or not row.wg_ip:

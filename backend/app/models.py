@@ -1,6 +1,6 @@
-from datetime import datetime
+from datetime import date, datetime
 
-from sqlalchemy import BigInteger, Boolean, DateTime, ForeignKey, Integer, String, UniqueConstraint
+from sqlalchemy import BigInteger, Boolean, Date, DateTime, ForeignKey, Integer, String, UniqueConstraint
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from .db import Base
@@ -110,3 +110,19 @@ class AuditLog(Base):
     action: Mapped[str] = mapped_column(String(40))
     target: Mapped[str] = mapped_column(String(190), default="")
     detail: Mapped[str] = mapped_column(String(400), default="")
+
+
+class UsageDaily(Base):
+    """Consumo agregado por día (UTC) de un usuario: base del histórico de la web.
+
+    Se alimenta en /connection/usage (AmneziaWG y WireGuard). El total acumulado del
+    ciclo sigue viviendo en Subscription.traffic_used_bytes; esto es solo el detalle diario.
+    """
+
+    __tablename__ = "usage_daily"
+    __table_args__ = (UniqueConstraint("user_id", "day", name="uq_usage_daily_user_day"),)
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id"), index=True)
+    day: Mapped[date] = mapped_column(Date, index=True)
+    bytes: Mapped[int] = mapped_column(BigInteger, default=0)

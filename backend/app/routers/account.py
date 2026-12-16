@@ -1,4 +1,4 @@
-from datetime import datetime
+from datetime import datetime, timedelta
 
 from fastapi import APIRouter, Depends, HTTPException
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
@@ -6,9 +6,9 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from ..db import get_db
-from ..models import Device, Plan, PurchaseRequest, User
+from ..models import Device, Plan, PurchaseRequest, Subscription, UsageDaily, User
 from ..purchases import pending_for
-from ..schemas import Me, PlanOut, PurchaseOut
+from ..schemas import Me, PlanOut, PurchaseOut, UsageDayOut
 from ..security import decode_token
 from ..subscriptions import active_subscription, summary
 
@@ -70,6 +70,28 @@ def me(user: User = Depends(current_user), db: Session = Depends(get_db)):
     if expires_at is not None:
         expires_at += "Z"
 
+    # Ciclo actual (solo con cuota y vencimiento): inicio, días comprados en total y
+    # los que quedan. Los días/GB de cada compra se suman al plan activo.
+    started_at = days_total = days_left = None
+    if sub is not None and not sub.unlimited:
+        started_at = sub.starts_at.isoformat() + "Z"
+        days_total = max(0, (sub.expires_at - sub.starts_at).days)
+        days_left = max(0, (sub.expires_at - datetime.utcnow()).days)
+
+    # Sin plan activo: se busca la última suscripción para distinguir "se venció"
+    # de "nunca tuvo plan".
+    expired_plan = expired_at = None
+    if sub is None:
+        last = db.scalar(
+            select(Subscription)
+            .where(Subscription.user_id == user.id)
+            .order_by(Subscription.expires_at.desc())
+        )
+        if last is not None:
+            last_plan = db.get(Plan, last.plan_id)
+            expired_plan = last_plan.name if last_plan else None
+            expired_at = last.expires_at.isoformat() + "Z"
+
     return Me(
         id=user.id,
         email=user.email,
@@ -82,7 +104,37 @@ def me(user: User = Depends(current_user), db: Session = Depends(get_db)):
         max_devices=plan.max_devices if plan else None,
         devices_used=devices_used or 0,
         pending_purchase=purchase_out(pending) if (pending := pending_for(db, user)) else None,
+        started_at=started_at,
+        days_total=days_total,
+        days_left=days_left,
+        expired_plan=expired_plan,
+        expired_at=expired_at,
     )
+
+
+@router.get("/me/usage", response_model=list[UsageDayOut])
+def my_usage(
+    days: int = 30,
+    user: User = Depends(current_user),
+    db: Session = Depends(get_db),
+):
+    """Consumo por día (UTC) de los últimos `days` días, con los días sin tráfico en cero.
+
+    Es el detalle diario: el total del ciclo lo lleva Subscription.traffic_used_bytes
+    (y /me lo devuelve como used_gb).
+    """
+    if days < 1 or days > 90:
+        raise HTTPException(status_code=422, detail="days debe estar entre 1 y 90")
+    today = datetime.utcnow().date()
+    start = today - timedelta(days=days - 1)
+    rows = db.scalars(
+        select(UsageDaily).where(UsageDaily.user_id == user.id, UsageDaily.day >= start)
+    ).all()
+    by_day = {r.day: r.bytes for r in rows}
+    return [
+        UsageDayOut(day=(start + timedelta(days=i)).isoformat(), bytes=by_day.get(start + timedelta(days=i), 0))
+        for i in range(days)
+    ]
 
 
 @router.get("/plans", response_model=list[PlanOut])
