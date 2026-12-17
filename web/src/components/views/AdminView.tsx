@@ -9,11 +9,13 @@ import {
   Server,
   ShieldCheck,
   Users,
+  Wallet,
 } from 'lucide-react'
 import { useCallback, useEffect, useState } from 'react'
 import {
   type AdminAuditItem,
   type AdminOverviewResponse,
+  type AdminPaymentConfigResponse,
   type AdminPlanItem,
   type AdminPurchasesResponse,
   type AdminSystemInfo,
@@ -21,6 +23,7 @@ import {
   type AdminUsersResponse,
   fetchAdminAudit,
   fetchAdminOverview,
+  fetchAdminPaymentConfig,
   fetchAdminPlans,
   fetchAdminPurchases,
   fetchAdminSystem,
@@ -34,10 +37,11 @@ import {
   AdminPlansSection,
   AdminSystemSection,
 } from './admin/AdminPlansAuditSystem'
+import { AdminPaymentsSection } from './admin/AdminPaymentsSection'
 import { AdminPurchasesSection } from './admin/AdminPurchasesSection'
 import { AdminUsersSection } from './admin/AdminUsersSection'
 
-type AdminSubTab = 'resumen' | 'solicitudes' | 'clientes' | 'planes' | 'actividad' | 'sistema'
+type AdminSubTab = 'resumen' | 'solicitudes' | 'pagos' | 'clientes' | 'planes' | 'actividad' | 'sistema'
 
 export function AdminView({
   me,
@@ -67,6 +71,7 @@ export function AdminView({
   const [plans, setPlans] = useState<AdminPlanItem[]>([])
   const [auditLogs, setAuditLogs] = useState<AdminAuditItem[]>([])
   const [systemInfo, setSystemInfo] = useState<AdminSystemInfo | null>(null)
+  const [paymentConfig, setPaymentConfig] = useState<AdminPaymentConfigResponse>({ accounts: [], whatsapp_admins: [] })
 
   const notify = useCallback((text: string, isError = false) => {
     setToast({ text, isError })
@@ -79,13 +84,14 @@ export function AdminView({
     setLoading(true)
     setErrorMsg(null)
     try {
-      const [ov, pur, usr, pl, aud, sys] = await Promise.all([
+      const [ov, pur, usr, pl, aud, sys, payCfg] = await Promise.all([
         fetchAdminOverview(),
         fetchAdminPurchases(),
         fetchAdminUsers({ filter: userFilter, query: userQuery, page: userPage }),
         fetchAdminPlans(),
         fetchAdminAudit(),
         fetchAdminSystem(),
+        fetchAdminPaymentConfig(),
       ])
       setOverview(ov)
       setPurchases(pur)
@@ -93,6 +99,7 @@ export function AdminView({
       setPlans(pl)
       setAuditLogs(aud)
       setSystemInfo(sys)
+      setPaymentConfig(payCfg)
     } catch (err) {
       setErrorMsg(formatApiError(err))
     } finally {
@@ -175,6 +182,7 @@ export function AdminView({
           [
             ['resumen', 'Resumen', LayoutDashboard],
             ['solicitudes', 'Solicitudes', ClipboardList],
+            ['pagos', 'Pagos y WhatsApp', Wallet],
             ['clientes', 'Clientes', Users],
             ['planes', 'Planes', CreditCard],
             ['actividad', 'Actividad', Activity],
@@ -232,7 +240,16 @@ export function AdminView({
 
           {subTab === 'solicitudes' && purchases && (
             <AdminPurchasesSection
+              adminEmail={me.email}
               data={purchases}
+              onReload={handleFullSync}
+              onNotify={notify}
+            />
+          )}
+
+          {subTab === 'pagos' && (
+            <AdminPaymentsSection
+              config={paymentConfig}
               onReload={handleFullSync}
               onNotify={notify}
             />

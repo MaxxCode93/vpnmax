@@ -97,6 +97,11 @@ class PurchaseRequest(Base):
     contact: Mapped[str | None] = mapped_column(String(120), nullable=True)
     user_note: Mapped[str | None] = mapped_column(String(300), nullable=True)
     admin_note: Mapped[str | None] = mapped_column(String(300), nullable=True)
+    payment_method: Mapped[str | None] = mapped_column(String(24), nullable=True)
+    payment_ref: Mapped[str | None] = mapped_column(String(120), nullable=True)
+    proof_filename: Mapped[str | None] = mapped_column(String(120), nullable=True)
+    claimed_by: Mapped[str | None] = mapped_column(String(190), nullable=True)
+    claimed_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow, index=True)
     resolved_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
     resolved_by: Mapped[str | None] = mapped_column(String(60), nullable=True)
@@ -144,4 +149,31 @@ class PasswordChangeCode(Base):
     expires_at: Mapped[datetime] = mapped_column(DateTime, index=True)
     attempts: Mapped[int] = mapped_column(Integer, default=0)
     used_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
+
+
+class PaymentAccount(Base):
+    """Cuentas receptoras de pago configurables desde Admin (BANDEC, BPA, Saldo móvil)."""
+
+    __tablename__ = "payment_accounts"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    method: Mapped[str] = mapped_column(String(24), index=True)  # bandec | bpa | saldo_movil
+    label: Mapped[str] = mapped_column(String(80))
+    account_number: Mapped[str] = mapped_column(String(64))
+    holder_name: Mapped[str | None] = mapped_column(String(120), nullable=True)
+    instructions: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    is_active: Mapped[bool] = mapped_column(Boolean, default=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
+
+
+class AdminWhatsapp(Base):
+    """Números de WhatsApp de admins para envío directo de comprobantes."""
+
+    __tablename__ = "admin_whatsapp_contacts"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    name: Mapped[str] = mapped_column(String(80))
+    phone: Mapped[str] = mapped_column(String(32))
+    is_active: Mapped[bool] = mapped_column(Boolean, default=True)
     created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)

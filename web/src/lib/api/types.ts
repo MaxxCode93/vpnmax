@@ -35,6 +35,10 @@ export interface PurchaseOut {
   created_at: string
   resolved_at?: string | null
   admin_note?: string | null
+  payment_method?: string | null
+  payment_ref?: string | null
+  has_proof?: boolean
+  claimed_by?: string | null
 }
 
 export interface Me {
@@ -97,4 +101,26 @@ export interface PasswordChangeConfirmIn {
   current_password: string
   code: string
   new_password: string
+}
+
+export type PaymentMethodId = 'bandec' | 'bpa' | 'saldo_movil'
+
+export interface PaymentAccountOut {
+  id: number
+  method: PaymentMethodId
+  label: string
+  account_number: string
+  holder_name?: string | null
+  instructions?: string | null
+}
+
+export interface AdminWhatsappOut {
+  id: number
+  name: string
+  phone: string
+}
+
+export interface PaymentOptionsOut {
+  accounts: PaymentAccountOut[]
+  whatsapp_admins: AdminWhatsappOut[]
 }

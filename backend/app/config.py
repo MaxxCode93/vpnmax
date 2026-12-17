@@ -29,6 +29,7 @@ class Settings(BaseSettings):
     ikev2_server: str = ""
     ikev2_ca_file: str = "/opt/vpnmax/ikev2-ca.pem"
     internal_token: str = "cambiar-en-produccion"
+    proof_upload_dir: str = "/var/lib/vpnmax/proofs"
 
     # Orígenes de la web que pueden llamar a la API desde el navegador (separados por comas).
     # En desarrollo añadir http://localhost:5173

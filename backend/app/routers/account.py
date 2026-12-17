@@ -53,6 +53,10 @@ def purchase_out(req: PurchaseRequest) -> PurchaseOut:
         created_at=req.created_at.isoformat() + "Z",
         resolved_at=req.resolved_at.isoformat() + "Z" if req.resolved_at else None,
         admin_note=req.admin_note,
+        payment_method=req.payment_method,
+        payment_ref=req.payment_ref,
+        has_proof=bool(req.proof_filename),
+        claimed_by=req.claimed_by,
     )
 
 

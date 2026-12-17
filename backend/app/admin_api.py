@@ -25,7 +25,7 @@ from .awg import wireguard_enabled
 from .config import settings
 from .db import get_db
 from .ikev2 import ikev2_enabled
-from .models import AuditLog, Device, Plan, PurchaseRequest, Subscription, UsageDaily, User
+from .models import AdminWhatsapp, AuditLog, Device, PaymentAccount, Plan, PurchaseRequest, Subscription, UsageDaily, User
 from .routers.account import current_user
 from .security import hash_password
 from .subscriptions import active_subscription, cut, extend, grant, set_unlimited, summary
@@ -272,6 +272,11 @@ def _purchase_item(req: PurchaseRequest, actives: dict[int, Subscription]) -> di
         "resolved_at": _iso(req.resolved_at),
         "resolved_by": req.resolved_by,
         "user_has_active_plan": req.user_id in actives,
+        "payment_method": req.payment_method,
+        "payment_ref": req.payment_ref,
+        "has_proof": bool(req.proof_filename),
+        "claimed_by": req.claimed_by if (req.claimed_by and req.claimed_at and req.claimed_at > datetime.utcnow() - timedelta(minutes=shop.CLAIM_TTL_MINUTES)) else None,
+        "claimed_at": _iso(req.claimed_at) if (req.claimed_by and req.claimed_at and req.claimed_at > datetime.utcnow() - timedelta(minutes=shop.CLAIM_TTL_MINUTES)) else None,
     }
 
 
@@ -663,3 +668,179 @@ def test_mail(payload: TestMailIn, admin: User = Depends(require_admin)):
     to = payload.to.strip()
     mailer.send(to, "Prueba de correo · vpnmax.com", "Si lees esto, el correo saliente funciona.\n", wait=True)
     return {"ok": True, "to": to}
+
+
+@router.post("/purchases/{request_id}/claim")
+def claim_purchase(
+    request_id: int,
+    admin: User = Depends(require_admin),
+    db: Session = Depends(get_db),
+):
+    try:
+        req = shop.claim_request(db, request_id, actor=admin.email)
+    except shop.PurchaseError as exc:
+        raise HTTPException(status_code=exc.status, detail=exc.message)
+    return {"ok": True, "claimed_by": req.claimed_by, "claimed_at": _iso(req.claimed_at)}
+
+
+@router.post("/purchases/{request_id}/release")
+def release_purchase(
+    request_id: int,
+    admin: User = Depends(require_admin),
+    db: Session = Depends(get_db),
+):
+    try:
+        shop.release_request(db, request_id, actor=admin.email)
+    except shop.PurchaseError as exc:
+        raise HTTPException(status_code=exc.status, detail=exc.message)
+    return {"ok": True}
+
+
+class PaymentAccountIn(BaseModel):
+    method: str = Field(pattern="^(bandec|bpa|saldo_movil)$")
+    label: str = Field(min_length=2, max_length=80)
+    account_number: str = Field(min_length=4, max_length=64)
+    holder_name: str | None = Field(default=None, max_length=120)
+    instructions: str | None = Field(default=None, max_length=255)
+    is_active: bool = True
+
+
+class AdminWhatsappIn(BaseModel):
+    name: str = Field(min_length=2, max_length=80)
+    phone: str = Field(min_length=6, max_length=32)
+    is_active: bool = True
+
+
+@router.get("/payment-config")
+def get_payment_config(admin: User = Depends(require_admin), db: Session = Depends(get_db)):
+    accounts = db.scalars(select(PaymentAccount).order_by(PaymentAccount.method, PaymentAccount.id)).all()
+    whatsapps = db.scalars(select(AdminWhatsapp).order_by(AdminWhatsapp.id)).all()
+    return {
+        "accounts": [
+            {
+                "id": a.id,
+                "method": a.method,
+                "label": a.label,
+                "account_number": a.account_number,
+                "holder_name": a.holder_name,
+                "instructions": a.instructions,
+                "is_active": bool(a.is_active),
+            }
+            for a in accounts
+        ],
+        "whatsapp_admins": [
+            {
+                "id": w.id,
+                "name": w.name,
+                "phone": w.phone,
+                "is_active": bool(w.is_active),
+            }
+            for w in whatsapps
+        ],
+    }
+
+
+@router.post("/payment-accounts", status_code=201)
+def create_payment_account(
+    payload: PaymentAccountIn,
+    admin: User = Depends(require_admin),
+    db: Session = Depends(get_db),
+):
+    row = PaymentAccount(
+        method=payload.method,
+        label=payload.label.strip(),
+        account_number=payload.account_number.strip(),
+        holder_name=(payload.holder_name or "").strip() or None,
+        instructions=(payload.instructions or "").strip() or None,
+        is_active=payload.is_active,
+    )
+    db.add(row)
+    log_action(db, "pago_creado", f"{row.method}: {row.account_number}", row.label, actor=admin.email)
+    db.commit()
+    return {"id": row.id}
+
+
+@router.put("/payment-accounts/{account_id}")
+def update_payment_account(
+    account_id: int,
+    payload: PaymentAccountIn,
+    admin: User = Depends(require_admin),
+    db: Session = Depends(get_db),
+):
+    row = db.get(PaymentAccount, account_id)
+    if row is None:
+        raise HTTPException(status_code=404, detail="Cuenta de pago no encontrada")
+    row.method = payload.method
+    row.label = payload.label.strip()
+    row.account_number = payload.account_number.strip()
+    row.holder_name = (payload.holder_name or "").strip() or None
+    row.instructions = (payload.instructions or "").strip() or None
+    row.is_active = payload.is_active
+    log_action(db, "pago_editado", f"{row.method}: {row.account_number}", f"activa={row.is_active}", actor=admin.email)
+    db.commit()
+    return {"ok": True}
+
+
+@router.delete("/payment-accounts/{account_id}")
+def delete_payment_account(
+    account_id: int,
+    admin: User = Depends(require_admin),
+    db: Session = Depends(get_db),
+):
+    row = db.get(PaymentAccount, account_id)
+    if row is None:
+        raise HTTPException(status_code=404, detail="Cuenta de pago no encontrada")
+    log_action(db, "pago_eliminado", f"{row.method}: {row.account_number}", row.label, actor=admin.email)
+    db.delete(row)
+    db.commit()
+    return {"ok": True}
+
+
+@router.post("/whatsapp-admins", status_code=201)
+def create_whatsapp_admin(
+    payload: AdminWhatsappIn,
+    admin: User = Depends(require_admin),
+    db: Session = Depends(get_db),
+):
+    row = AdminWhatsapp(
+        name=payload.name.strip(),
+        phone=payload.phone.strip(),
+        is_active=payload.is_active,
+    )
+    db.add(row)
+    log_action(db, "wa_creado", row.phone, row.name, actor=admin.email)
+    db.commit()
+    return {"id": row.id}
+
+
+@router.put("/whatsapp-admins/{wa_id}")
+def update_whatsapp_admin(
+    wa_id: int,
+    payload: AdminWhatsappIn,
+    admin: User = Depends(require_admin),
+    db: Session = Depends(get_db),
+):
+    row = db.get(AdminWhatsapp, wa_id)
+    if row is None:
+        raise HTTPException(status_code=404, detail="Contacto WhatsApp no encontrado")
+    row.name = payload.name.strip()
+    row.phone = payload.phone.strip()
+    row.is_active = payload.is_active
+    log_action(db, "wa_editado", row.phone, f"activa={row.is_active}", actor=admin.email)
+    db.commit()
+    return {"ok": True}
+
+
+@router.delete("/whatsapp-admins/{wa_id}")
+def delete_whatsapp_admin(
+    wa_id: int,
+    admin: User = Depends(require_admin),
+    db: Session = Depends(get_db),
+):
+    row = db.get(AdminWhatsapp, wa_id)
+    if row is None:
+        raise HTTPException(status_code=404, detail="Contacto WhatsApp no encontrado")
+    log_action(db, "wa_eliminado", row.phone, row.name, actor=admin.email)
+    db.delete(row)
+    db.commit()
+    return {"ok": True}

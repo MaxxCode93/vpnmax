@@ -50,10 +50,34 @@ export function CuentaView({
   const [errorMsg, setErrorMsg] = useState<string | null>(null)
   const [loggingOut, setLoggingOut] = useState(false)
 
-  // Password change with email verification
-  const [pwStep, setPwStep] = useState<'idle' | 'verify'>('idle')
+  // Password change with email verification (persisted across F5 in sessionStorage)
+  const pwStorageKey = `vpnmax_pw_otp_${me.id}`
+  const [pwStep, setPwStep] = useState<'idle' | 'verify'>(() => {
+    try {
+      const raw = sessionStorage.getItem(`vpnmax_pw_otp_${me.id}`)
+      if (!raw) return 'idle'
+      const parsed = JSON.parse(raw) as { expiresAt?: number }
+      if (parsed.expiresAt && parsed.expiresAt > Date.now()) return 'verify'
+      sessionStorage.removeItem(`vpnmax_pw_otp_${me.id}`)
+    } catch {
+      // ignore storage errors
+    }
+    return 'idle'
+  })
   const [sendingCode, setSendingCode] = useState(false)
-  const [cooldown, setCooldown] = useState(0)
+  const [cooldown, setCooldown] = useState(() => {
+    try {
+      const raw = sessionStorage.getItem(`vpnmax_pw_otp_${me.id}`)
+      if (!raw) return 0
+      const parsed = JSON.parse(raw) as { cooldownUntil?: number }
+      if (parsed.cooldownUntil && parsed.cooldownUntil > Date.now()) {
+        return Math.ceil((parsed.cooldownUntil - Date.now()) / 1000)
+      }
+    } catch {
+      // ignore
+    }
+    return 0
+  })
   const [code, setCode] = useState('')
   const [currentPassword, setCurrentPassword] = useState('')
   const [newPassword, setNewPassword] = useState('')
@@ -114,6 +138,17 @@ export function CuentaView({
       await requestPasswordChangeCode()
       setPwStep('verify')
       setCooldown(60)
+      try {
+        sessionStorage.setItem(
+          pwStorageKey,
+          JSON.stringify({
+            expiresAt: Date.now() + 15 * 60 * 1000,
+            cooldownUntil: Date.now() + 60 * 1000,
+          }),
+        )
+      } catch {
+        // ignore
+      }
     } catch (err) {
       setPwError(formatApiError(err))
     } finally {
@@ -147,6 +182,11 @@ export function CuentaView({
         new_password: newPassword,
       })
       setPwSuccess('Contraseña actualizada. Te enviamos un correo de confirmación.')
+      try {
+        sessionStorage.removeItem(pwStorageKey)
+      } catch {
+        // ignore
+      }
       setPwStep('idle')
       setCode('')
       setCurrentPassword('')
@@ -411,6 +451,11 @@ export function CuentaView({
                 <button
                   type="button"
                   onClick={() => {
+                    try {
+                      sessionStorage.removeItem(pwStorageKey)
+                    } catch {
+                      // ignore
+                    }
                     setPwStep('idle')
                     setPwError(null)
                   }}

@@ -1,5 +1,5 @@
 import { apiJson, apiText } from './client'
-import type { PurchaseStatus } from './types'
+import type { PaymentMethodId, PurchaseStatus } from './types'
 
 export interface AdminOverviewStats {
   pending: number
@@ -64,6 +64,11 @@ export interface AdminPurchaseItem {
   resolved_at?: string | null
   resolved_by?: string | null
   user_has_active_plan: boolean
+  payment_method?: string | null
+  payment_ref?: string | null
+  has_proof?: boolean
+  claimed_by?: string | null
+  claimed_at?: string | null
 }
 
 export interface AdminPurchasesResponse {
@@ -282,4 +287,80 @@ export function sendAdminTestMail(to: string) {
     method: 'POST',
     body: JSON.stringify({ to }),
   })
+}
+
+export function claimAdminPurchase(requestId: number): Promise<{ ok: boolean; claimed_by: string; claimed_at: string }> {
+  return apiJson(`/admin/api/purchases/${requestId}/claim`, { method: 'POST' })
+}
+
+export function releaseAdminPurchase(requestId: number): Promise<{ ok: boolean }> {
+  return apiJson(`/admin/api/purchases/${requestId}/release`, { method: 'POST' })
+}
+
+export interface AdminPaymentAccount {
+  id: number
+  method: PaymentMethodId
+  label: string
+  account_number: string
+  holder_name?: string | null
+  instructions?: string | null
+  is_active: boolean
+}
+
+export interface AdminWhatsappContact {
+  id: number
+  name: string
+  phone: string
+  is_active: boolean
+}
+
+export interface AdminPaymentConfigResponse {
+  accounts: AdminPaymentAccount[]
+  whatsapp_admins: AdminWhatsappContact[]
+}
+
+export function fetchAdminPaymentConfig(): Promise<AdminPaymentConfigResponse> {
+  return apiJson<AdminPaymentConfigResponse>('/admin/api/payment-config', { method: 'GET' })
+}
+
+export function createAdminPaymentAccount(payload: Omit<AdminPaymentAccount, 'id'>): Promise<{ id: number }> {
+  return apiJson('/admin/api/payment-accounts', {
+    method: 'POST',
+    body: JSON.stringify(payload),
+  })
+}
+
+export function updateAdminPaymentAccount(
+  accountId: number,
+  payload: Omit<AdminPaymentAccount, 'id'>,
+): Promise<{ ok: boolean }> {
+  return apiJson(`/admin/api/payment-accounts/${accountId}`, {
+    method: 'PUT',
+    body: JSON.stringify(payload),
+  })
+}
+
+export function deleteAdminPaymentAccount(accountId: number): Promise<{ ok: boolean }> {
+  return apiJson(`/admin/api/payment-accounts/${accountId}`, { method: 'DELETE' })
+}
+
+export function createAdminWhatsapp(payload: Omit<AdminWhatsappContact, 'id'>): Promise<{ id: number }> {
+  return apiJson('/admin/api/whatsapp-admins', {
+    method: 'POST',
+    body: JSON.stringify(payload),
+  })
+}
+
+export function updateAdminWhatsapp(
+  waId: number,
+  payload: Omit<AdminWhatsappContact, 'id'>,
+): Promise<{ ok: boolean }> {
+  return apiJson(`/admin/api/whatsapp-admins/${waId}`, {
+    method: 'PUT',
+    body: JSON.stringify(payload),
+  })
+}
+
+export function deleteAdminWhatsapp(waId: number): Promise<{ ok: boolean }> {
+  return apiJson(`/admin/api/whatsapp-admins/${waId}`, { method: 'DELETE' })
 }

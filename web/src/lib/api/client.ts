@@ -6,6 +6,7 @@ import type {
   Me,
   PasswordChangeConfirmIn,
   PasswordChangeRequestOut,
+  PaymentOptionsOut,
   PlanOut,
   ProtocolOption,
   PurchaseIn,
@@ -314,4 +315,53 @@ export function confirmPasswordChange(payload: PasswordChangeConfirmIn): Promise
     method: 'POST',
     body: JSON.stringify(payload),
   })
+}
+
+export function fetchPaymentOptions(): Promise<PaymentOptionsOut> {
+  return apiJson<PaymentOptionsOut>('/purchases/payment-options', { method: 'GET' })
+}
+
+export async function createWebPurchaseWithProof(formData: FormData): Promise<PurchaseOut> {
+  let res = await rawFetch(
+    '/purchases/web',
+    { method: 'POST', body: formData },
+    { withAuth: true },
+  )
+  if (res.status === 401) {
+    const renewed = await refreshSession()
+    if (renewed) {
+      res = await rawFetch(
+        '/purchases/web',
+        { method: 'POST', body: formData },
+        { withAuth: true },
+      )
+    }
+  }
+  if (!res.ok) {
+    throw await parseError(res)
+  }
+  return (await res.json()) as PurchaseOut
+}
+
+export async function fetchPurchaseProofBlobUrl(requestId: number): Promise<string> {
+  let res = await rawFetch(
+    `/purchases/${requestId}/proof`,
+    { method: 'GET' },
+    { withAuth: true },
+  )
+  if (res.status === 401) {
+    const renewed = await refreshSession()
+    if (renewed) {
+      res = await rawFetch(
+        `/purchases/${requestId}/proof`,
+        { method: 'GET' },
+        { withAuth: true },
+      )
+    }
+  }
+  if (!res.ok) {
+    throw await parseError(res)
+  }
+  const blob = await res.blob()
+  return URL.createObjectURL(blob)
 }

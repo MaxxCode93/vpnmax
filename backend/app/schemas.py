@@ -27,6 +27,10 @@ class PurchaseOut(BaseModel):
     created_at: str
     resolved_at: str | None = None
     admin_note: str | None = None
+    payment_method: str | None = None
+    payment_ref: str | None = None
+    has_proof: bool = False
+    claimed_by: str | None = None
 
 
 class Me(BaseModel):
@@ -92,3 +96,23 @@ class PasswordChangeConfirmIn(BaseModel):
     current_password: str = Field(min_length=1, max_length=128)
     code: str = Field(min_length=4, max_length=12)
     new_password: str = Field(min_length=8, max_length=128)
+
+
+class PaymentAccountOut(BaseModel):
+    id: int
+    method: str
+    label: str
+    account_number: str
+    holder_name: str | None = None
+    instructions: str | None = None
+
+
+class AdminWhatsappOut(BaseModel):
+    id: int
+    name: str
+    phone: str
+
+
+class PaymentOptionsOut(BaseModel):
+    accounts: list[PaymentAccountOut]
+    whatsapp_admins: list[AdminWhatsappOut]
