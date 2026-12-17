@@ -88,7 +88,7 @@ export function SiteFooter({
             </div>
           </div>
           <p className="text-[11px] text-[#9097A6] leading-snug max-w-[230px] [@media(max-height:700px)]:hidden">
-            Tu conexión, sin fronteras. Túnel privado con cuota clara en CUP.
+            Tu conexión sin fronteras. Túnel privado multiprotocolo de baja latencia.
           </p>
           <p className="inline-flex items-center gap-1.5 font-mono text-[11px] text-[#9097A6]">
             <StatusDot tone={SERVICE_TONE[service]} live={service === 'ok'} />
