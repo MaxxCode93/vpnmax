@@ -1,6 +1,7 @@
 export interface Credentials {
   email: string
   password: string
+  turnstile_token?: string | null
 }
 
 export interface WebSession {
@@ -132,4 +133,5 @@ export interface AuthStatus {
   register_enabled: boolean
   maintenance_mode: boolean
   maintenance_message: string
+  turnstile_site_key?: string | null
 }

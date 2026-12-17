@@ -5,6 +5,10 @@ de refresco donde pueda leerlo un script, así que aquí el refresh viaja en una
 JSON solo llega el access token (corto). La lógica de /auth/* se reutiliza tal cual (incluidos los
 límites de intentos): este módulo solo cambia cómo se entregan los tokens.
 """
+import json
+import urllib.parse
+import urllib.request
+
 from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from fastapi.security import HTTPAuthorizationCredentials
 from pydantic import BaseModel
@@ -19,6 +23,35 @@ router = APIRouter(prefix="/auth/web", tags=["auth-web"])
 
 COOKIE_NAME = "vpnmax_refresh"
 COOKIE_PATH = "/auth/web"
+
+
+class WebCredentials(Credentials):
+    turnstile_token: str | None = None
+
+
+def _verify_turnstile(token: str | None, remote_ip: str | None) -> None:
+    secret = settings().turnstile_secret_key.strip()
+    if not secret:
+        return
+    if not token or not token.strip():
+        raise HTTPException(status_code=400, detail="Completa la verificación de seguridad (CAPTCHA).")
+    data = urllib.parse.urlencode({
+        "secret": secret,
+        "response": token.strip(),
+        **({"remoteip": remote_ip} if remote_ip else {}),
+    }).encode()
+    req = urllib.request.Request(
+        "https://challenges.cloudflare.com/turnstile/v0/siteverify",
+        data=data,
+        method="POST",
+    )
+    try:
+        with urllib.request.urlopen(req, timeout=8) as resp:
+            res = json.loads(resp.read().decode())
+    except Exception:
+        raise HTTPException(status_code=502, detail="No se pudo verificar el CAPTCHA. Intenta de nuevo.")
+    if not res.get("success"):
+        raise HTTPException(status_code=400, detail="Verificación de seguridad inválida o expirada.")
 
 
 class WebSession(BaseModel):
@@ -59,10 +92,11 @@ def _session(response: Response, pair: TokenPair) -> WebSession:
 def register(
     request: Request,
     response: Response,
-    payload: Credentials,
+    payload: WebCredentials,
     db: Session = Depends(get_db),
 ):
     _require_web_origin(request)
+    _verify_turnstile(payload.turnstile_token, request.client.host if request.client else None)
     return _session(response, app_auth.register(request, payload, db))
 
 
@@ -70,10 +104,11 @@ def register(
 def login(
     request: Request,
     response: Response,
-    payload: Credentials,
+    payload: WebCredentials,
     db: Session = Depends(get_db),
 ):
     _require_web_origin(request)
+    _verify_turnstile(payload.turnstile_token, request.client.host if request.client else None)
     return _session(response, app_auth.login(payload, db))
 
 

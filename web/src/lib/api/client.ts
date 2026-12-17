@@ -228,6 +228,7 @@ export async function webLogin(payload: Credentials): Promise<WebSession> {
       body: JSON.stringify({
         email: payload.email.trim().toLowerCase(),
         password: payload.password,
+        ...(payload.turnstile_token ? { turnstile_token: payload.turnstile_token } : {}),
       }),
     },
     { auth: false, credentials: true, retryOn401: false },
@@ -244,6 +245,7 @@ export async function webRegister(payload: Credentials): Promise<WebSession> {
       body: JSON.stringify({
         email: payload.email.trim().toLowerCase(),
         password: payload.password,
+        ...(payload.turnstile_token ? { turnstile_token: payload.turnstile_token } : {}),
       }),
     },
     { auth: false, credentials: true, retryOn401: false },

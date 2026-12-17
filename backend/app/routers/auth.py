@@ -5,6 +5,7 @@ from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
+from ..config import settings
 from ..db import get_db
 from ..models import SystemSettings, User
 from ..schemas import Credentials, TokenPair
@@ -39,6 +40,7 @@ def auth_status(db: Session = Depends(get_db)):
         "register_enabled": bool(cfg.register_enabled),
         "maintenance_mode": bool(cfg.maintenance_mode),
         "maintenance_message": cfg.maintenance_message,
+        "turnstile_site_key": settings().turnstile_site_key.strip() or None,
     }
 
 

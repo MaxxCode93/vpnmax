@@ -37,6 +37,8 @@ class Settings(BaseSettings):
     # SameSite de la cookie de sesión de la web. "lax" mientras web y API sean del mismo sitio
     # (vpnmax.rhasoft.tech y api.rhasoft.tech). Solo "none" si se prueba desde otro sitio.
     web_cookie_samesite: str = "lax"
+    turnstile_site_key: str = ""
+    turnstile_secret_key: str = ""
 
     # Correo saliente (el servidor de correo del VPS). Sin smtp_host no se envía nada.
     smtp_host: str = ""

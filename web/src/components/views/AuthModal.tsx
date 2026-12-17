@@ -1,5 +1,5 @@
 import { AlertCircle, Eye, EyeOff, Loader2, Lock, Mail, X } from 'lucide-react'
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { webLogin, webRegister } from '../../lib/api/client'
 import { formatAuthError, PUBLIC_SERVER_NAME } from '../../lib/api/errors'
 import type { AuthStatus } from '../../lib/api/types'
@@ -25,12 +25,17 @@ export function AuthModal({
   const [submitting, setSubmitting] = useState(false)
   const [fieldError, setFieldError] = useState<string | null>(null)
   const [serverError, setServerError] = useState<string | null>(null)
+  const [turnstileToken, setTurnstileToken] = useState<string | null>(null)
+  const turnstileRef = useRef<HTMLDivElement | null>(null)
+  const turnstileWidgetId = useRef<string | null>(null)
+  const siteKey = authStatus?.turnstile_site_key ?? null
 
   useEffect(() => {
     setMode(authStatus?.maintenance_mode || authStatus?.register_enabled === false ? 'login' : initialMode)
     setFieldError(null)
     setServerError(null)
-  }, [initialMode, open])
+    setTurnstileToken(null)
+  }, [initialMode, open, authStatus?.maintenance_mode, authStatus?.register_enabled])
 
   useEffect(() => {
     if (!open) return
@@ -40,6 +45,58 @@ export function AuthModal({
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
   }, [open, submitting, onClose])
+
+
+  useEffect(() => {
+    if (!open || !siteKey) return
+    let cancelled = false
+
+    const renderWidget = () => {
+      if (cancelled || !turnstileRef.current) return
+      const ts = (window as unknown as {
+        turnstile?: {
+          render: (el: HTMLElement, opts: Record<string, unknown>) => string
+          remove: (id: string) => void
+        }
+      }).turnstile
+      if (!ts) return
+      if (turnstileWidgetId.current) {
+        try { ts.remove(turnstileWidgetId.current) } catch { /* ignore */ }
+        turnstileWidgetId.current = null
+      }
+      turnstileWidgetId.current = ts.render(turnstileRef.current, {
+        sitekey: siteKey,
+        theme: 'dark',
+        callback: (token: string) => setTurnstileToken(token),
+        'expired-callback': () => setTurnstileToken(null),
+        'error-callback': () => setTurnstileToken(null),
+      })
+    }
+
+    const existing = document.querySelector('script[data-cf-turnstile="1"]') as HTMLScriptElement | null
+    if ((window as unknown as { turnstile?: unknown }).turnstile) {
+      renderWidget()
+    } else if (existing) {
+      existing.addEventListener('load', renderWidget, { once: true })
+    } else {
+      const script = document.createElement('script')
+      script.src = 'https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit'
+      script.async = true
+      script.defer = true
+      script.dataset.cfTurnstile = '1'
+      script.addEventListener('load', renderWidget, { once: true })
+      document.head.appendChild(script)
+    }
+
+    return () => {
+      cancelled = true
+      const ts = (window as unknown as { turnstile?: { remove: (id: string) => void } }).turnstile
+      if (ts && turnstileWidgetId.current) {
+        try { ts.remove(turnstileWidgetId.current) } catch { /* ignore */ }
+        turnstileWidgetId.current = null
+      }
+    }
+  }, [open, siteKey, mode])
 
   if (!open) return null
 
@@ -58,12 +115,16 @@ export function AuthModal({
       return
     }
 
+    if (siteKey && !turnstileToken) {
+      setFieldError('Completa la verificación de seguridad.')
+      return
+    }
     setSubmitting(true)
     try {
       if (mode === 'login') {
-        await webLogin({ email: cleanEmail, password })
+        await webLogin({ email: cleanEmail, password, turnstile_token: turnstileToken })
       } else {
-        await webRegister({ email: cleanEmail, password })
+        await webRegister({ email: cleanEmail, password, turnstile_token: turnstileToken })
       }
       onSuccess()
     } catch (err) {
@@ -202,9 +263,15 @@ export function AuthModal({
             )}
           </div>
 
+          {siteKey && (
+            <div className="flex justify-center pt-1">
+              <div ref={turnstileRef} />
+            </div>
+          )}
+
           <button
             type="submit"
-            disabled={submitting}
+            disabled={submitting || (Boolean(siteKey) && !turnstileToken)}
             className="w-full flex items-center justify-center gap-2 rounded-2xl bg-[#B6F23B] py-3 text-sm font-extrabold text-[#0B1203] hover:brightness-105 disabled:opacity-60 cursor-pointer"
           >
             {submitting && <Loader2 className="h-4 w-4 motion-safe:animate-spin" />}
