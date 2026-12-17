@@ -5,6 +5,7 @@ import {
   ClipboardList,
   CreditCard,
   LayoutDashboard,
+  Mail,
   RefreshCw,
   Server,
   ShieldCheck,
@@ -14,6 +15,7 @@ import {
 import { useCallback, useEffect, useState } from 'react'
 import {
   type AdminAuditItem,
+  type AdminEmailTemplatesResponse,
   type AdminOverviewResponse,
   type AdminPaymentConfigResponse,
   type AdminPlanItem,
@@ -22,6 +24,7 @@ import {
   type AdminUserFilter,
   type AdminUsersResponse,
   fetchAdminAudit,
+  fetchAdminEmailTemplates,
   fetchAdminOverview,
   fetchAdminPaymentConfig,
   fetchAdminPlans,
@@ -37,11 +40,12 @@ import {
   AdminPlansSection,
   AdminSystemSection,
 } from './admin/AdminPlansAuditSystem'
+import { AdminEmailsSection } from './admin/AdminEmailsSection'
 import { AdminPaymentsSection } from './admin/AdminPaymentsSection'
 import { AdminPurchasesSection } from './admin/AdminPurchasesSection'
 import { AdminUsersSection } from './admin/AdminUsersSection'
 
-type AdminSubTab = 'resumen' | 'solicitudes' | 'pagos' | 'clientes' | 'planes' | 'actividad' | 'sistema'
+type AdminSubTab = 'resumen' | 'solicitudes' | 'pagos' | 'correos' | 'clientes' | 'planes' | 'actividad' | 'sistema'
 
 export function AdminView({
   me,
@@ -72,6 +76,7 @@ export function AdminView({
   const [auditLogs, setAuditLogs] = useState<AdminAuditItem[]>([])
   const [systemInfo, setSystemInfo] = useState<AdminSystemInfo | null>(null)
   const [paymentConfig, setPaymentConfig] = useState<AdminPaymentConfigResponse>({ accounts: [], whatsapp_admins: [] })
+  const [emailTemplates, setEmailTemplates] = useState<AdminEmailTemplatesResponse>({ smtp_configured: false, items: [] })
 
   const notify = useCallback((text: string, isError = false) => {
     setToast({ text, isError })
@@ -84,7 +89,7 @@ export function AdminView({
     setLoading(true)
     setErrorMsg(null)
     try {
-      const [ov, pur, usr, pl, aud, sys, payCfg] = await Promise.all([
+      const [ov, pur, usr, pl, aud, sys, payCfg, mailCfg] = await Promise.all([
         fetchAdminOverview(),
         fetchAdminPurchases(),
         fetchAdminUsers({ filter: userFilter, query: userQuery, page: userPage }),
@@ -92,6 +97,7 @@ export function AdminView({
         fetchAdminAudit(),
         fetchAdminSystem(),
         fetchAdminPaymentConfig(),
+        fetchAdminEmailTemplates(),
       ])
       setOverview(ov)
       setPurchases(pur)
@@ -100,6 +106,7 @@ export function AdminView({
       setAuditLogs(aud)
       setSystemInfo(sys)
       setPaymentConfig(payCfg)
+      setEmailTemplates(mailCfg)
     } catch (err) {
       setErrorMsg(formatApiError(err))
     } finally {
@@ -183,6 +190,7 @@ export function AdminView({
             ['resumen', 'Resumen', LayoutDashboard],
             ['solicitudes', 'Solicitudes', ClipboardList],
             ['pagos', 'Pagos y WhatsApp', Wallet],
+            ['correos', 'Correos', Mail],
             ['clientes', 'Clientes', Users],
             ['planes', 'Planes', CreditCard],
             ['actividad', 'Actividad', Activity],
@@ -250,6 +258,14 @@ export function AdminView({
           {subTab === 'pagos' && (
             <AdminPaymentsSection
               config={paymentConfig}
+              onReload={handleFullSync}
+              onNotify={notify}
+            />
+          )}
+
+          {subTab === 'correos' && (
+            <AdminEmailsSection
+              data={emailTemplates}
               onReload={handleFullSync}
               onNotify={notify}
             />

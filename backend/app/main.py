@@ -6,7 +6,8 @@ from fastapi.responses import RedirectResponse
 
 from .admin_api import router as admin_api_router
 from .config import settings
-from .db import Base, engine
+from .db import Base, SessionLocal, engine
+from .mailer import ensure_default_templates
 from .routers import account, auth, connection, devices, purchases, web_auth
 
 # El panel HTML antiguo (/admin) se retiró en W8: su sitio es la web.
@@ -16,6 +17,11 @@ WEB_ADMIN_URL = "https://vpnmax.rhasoft.tech"
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     Base.metadata.create_all(bind=engine)
+    db = SessionLocal()
+    try:
+        ensure_default_templates(db)
+    finally:
+        db.close()
     yield
 
 

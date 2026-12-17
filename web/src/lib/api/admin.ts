@@ -364,3 +364,42 @@ export function updateAdminWhatsapp(
 export function deleteAdminWhatsapp(waId: number): Promise<{ ok: boolean }> {
   return apiJson(`/admin/api/whatsapp-admins/${waId}`, { method: 'DELETE' })
 }
+
+export interface AdminEmailTemplateItem {
+  key: string
+  name: string
+  description: string
+  enabled: boolean
+  send_html: boolean
+  subject: string
+  body_text: string
+  placeholders: string
+  updated_at?: string | null
+}
+
+export interface AdminEmailTemplatesResponse {
+  smtp_configured: boolean
+  items: AdminEmailTemplateItem[]
+}
+
+export function fetchAdminEmailTemplates(): Promise<AdminEmailTemplatesResponse> {
+  return apiJson<AdminEmailTemplatesResponse>('/admin/api/emails', { method: 'GET' })
+}
+
+export function updateAdminEmailTemplate(
+  key: string,
+  payload: { enabled: boolean; send_html: boolean; subject: string; body_text: string },
+): Promise<{ ok: boolean }> {
+  return apiJson(`/admin/api/emails/${encodeURIComponent(key)}`, {
+    method: 'PUT',
+    body: JSON.stringify(payload),
+  })
+}
+
+export function resetAdminEmailTemplate(key: string): Promise<{ ok: boolean }> {
+  return apiJson(`/admin/api/emails/${encodeURIComponent(key)}/reset`, { method: 'POST' })
+}
+
+export function testAdminEmailTemplate(key: string): Promise<{ ok: boolean; to: string }> {
+  return apiJson(`/admin/api/emails/${encodeURIComponent(key)}/test`, { method: 'POST' })
+}

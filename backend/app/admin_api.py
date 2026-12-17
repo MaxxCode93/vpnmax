@@ -25,7 +25,7 @@ from .awg import wireguard_enabled
 from .config import settings
 from .db import get_db
 from .ikev2 import ikev2_enabled
-from .models import AdminWhatsapp, AuditLog, Device, PaymentAccount, Plan, PurchaseRequest, Subscription, UsageDaily, User
+from .models import AdminWhatsapp, AuditLog, Device, EmailTemplate, PaymentAccount, Plan, PurchaseRequest, Subscription, UsageDaily, User
 from .routers.account import current_user
 from .security import hash_password
 from .subscriptions import active_subscription, cut, extend, grant, set_unlimited, summary
@@ -844,3 +844,115 @@ def delete_whatsapp_admin(
     db.delete(row)
     db.commit()
     return {"ok": True}
+
+
+class EmailTemplateUpdateIn(BaseModel):
+    enabled: bool
+    send_html: bool
+    subject: str = Field(min_length=2, max_length=180)
+    body_text: str = Field(min_length=2, max_length=4000)
+
+
+@router.get("/emails")
+def list_email_templates(admin: User = Depends(require_admin), db: Session = Depends(get_db)):
+    mailer.ensure_default_templates(db)
+    rows = db.scalars(select(EmailTemplate).order_by(EmailTemplate.id)).all()
+    return {
+        "smtp_configured": mailer.enabled(),
+        "items": [
+            {
+                "key": r.key,
+                "name": r.name,
+                "description": r.description,
+                "enabled": bool(r.enabled),
+                "send_html": bool(r.send_html),
+                "subject": r.subject,
+                "body_text": r.body_text,
+                "placeholders": r.placeholders,
+                "updated_at": _iso(r.updated_at),
+            }
+            for r in rows
+        ],
+    }
+
+
+@router.put("/emails/{key}")
+def update_email_template(
+    key: str,
+    payload: EmailTemplateUpdateIn,
+    admin: User = Depends(require_admin),
+    db: Session = Depends(get_db),
+):
+    row = db.scalar(select(EmailTemplate).where(EmailTemplate.key == key))
+    if row is None:
+        raise HTTPException(status_code=404, detail="Plantilla de correo no encontrada")
+    row.enabled = payload.enabled
+    row.send_html = payload.send_html
+    row.subject = payload.subject.strip()
+    row.body_text = payload.body_text.strip()
+    row.updated_at = datetime.utcnow()
+    log_action(
+        db,
+        "correo_editado",
+        row.key,
+        f"enabled={row.enabled}, html={row.send_html}",
+        actor=admin.email,
+    )
+    db.commit()
+    return {"ok": True}
+
+
+@router.post("/emails/{key}/reset")
+def reset_email_template(
+    key: str,
+    admin: User = Depends(require_admin),
+    db: Session = Depends(get_db),
+):
+    default = mailer.DEFAULT_TEMPLATES.get(key)
+    if default is None:
+        raise HTTPException(status_code=404, detail="Plantilla por defecto no encontrada")
+    row = db.scalar(select(EmailTemplate).where(EmailTemplate.key == key))
+    if row is None:
+        raise HTTPException(status_code=404, detail="Plantilla no encontrada")
+    row.enabled = default["enabled"]
+    row.send_html = default["send_html"]
+    row.subject = default["subject"]
+    row.body_text = default["body_text"]
+    row.updated_at = datetime.utcnow()
+    log_action(db, "correo_restaurado", row.key, "", actor=admin.email)
+    db.commit()
+    return {"ok": True}
+
+
+@router.post("/emails/{key}/test")
+def test_email_template(
+    key: str,
+    admin: User = Depends(require_admin),
+    db: Session = Depends(get_db),
+):
+    if not mailer.enabled():
+        raise HTTPException(status_code=503, detail="SMTP no configurado en el servidor")
+    row = db.scalar(select(EmailTemplate).where(EmailTemplate.key == key))
+    if row is None:
+        raise HTTPException(status_code=404, detail="Plantilla no encontrada")
+    sample = mailer._SafeDict({
+        "plan": "10 GB mensual",
+        "price_cup": 500,
+        "traffic_gb": 10,
+        "expires": "2026-01-15 12:00",
+        "reason": "Captura ilegible",
+        "motivo_bloque": "\nMotivo: Captura ilegible",
+        "email": admin.email,
+        "contact": "+53 50000000",
+        "note": "Prueba desde Admin",
+        "code": "482910",
+        "expires_minutes": 15,
+        "brand": mailer.BRAND,
+    })
+    subject = f"[PRUEBA] {row.subject.format_map(sample)}"
+    text = row.body_text.format_map(sample)
+    html = mailer._render_brand_html(subject, text, highlight_code="482910" if key == "password_change_code" else None) if row.send_html else None
+    sent = mailer.send(admin.email, subject, text, wait=True, html=html)
+    if not sent:
+        raise HTTPException(status_code=502, detail="No se pudo enviar el correo de prueba")
+    return {"ok": True, "to": admin.email}
