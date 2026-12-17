@@ -96,7 +96,8 @@ def register(
     db: Session = Depends(get_db),
 ):
     _require_web_origin(request)
-    _verify_turnstile(payload.turnstile_token, request.client.host if request.client else None)
+    if app_auth.get_system_settings(db).turnstile_register_enabled:
+        _verify_turnstile(payload.turnstile_token, request.client.host if request.client else None)
     return _session(response, app_auth.register(request, payload, db))
 
 
@@ -108,7 +109,8 @@ def login(
     db: Session = Depends(get_db),
 ):
     _require_web_origin(request)
-    _verify_turnstile(payload.turnstile_token, request.client.host if request.client else None)
+    if app_auth.get_system_settings(db).turnstile_login_enabled:
+        _verify_turnstile(payload.turnstile_token, request.client.host if request.client else None)
     return _session(response, app_auth.login(payload, db))
 
 

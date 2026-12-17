@@ -134,4 +134,6 @@ export interface AuthStatus {
   maintenance_mode: boolean
   maintenance_message: string
   turnstile_site_key?: string | null
+  turnstile_login_enabled?: boolean
+  turnstile_register_enabled?: boolean
 }

@@ -26,15 +26,22 @@ export function AuthModal({
   const [fieldError, setFieldError] = useState<string | null>(null)
   const [serverError, setServerError] = useState<string | null>(null)
   const [turnstileToken, setTurnstileToken] = useState<string | null>(null)
+  const [turnstileReady, setTurnstileReady] = useState(false)
   const turnstileRef = useRef<HTMLDivElement | null>(null)
   const turnstileWidgetId = useRef<string | null>(null)
   const siteKey = authStatus?.turnstile_site_key ?? null
+  const needTurnstile =
+    Boolean(siteKey) &&
+    (mode === 'login'
+      ? authStatus?.turnstile_login_enabled !== false
+      : authStatus?.turnstile_register_enabled !== false)
 
   useEffect(() => {
     setMode(authStatus?.maintenance_mode || authStatus?.register_enabled === false ? 'login' : initialMode)
     setFieldError(null)
     setServerError(null)
     setTurnstileToken(null)
+    setTurnstileReady(false)
   }, [initialMode, open, authStatus?.maintenance_mode, authStatus?.register_enabled])
 
   useEffect(() => {
@@ -48,7 +55,8 @@ export function AuthModal({
 
 
   useEffect(() => {
-    if (!open || !siteKey) return
+    if (!open || !needTurnstile || !siteKey) return
+    setTurnstileReady(false)
     let cancelled = false
 
     const renderWidget = () => {
@@ -64,6 +72,7 @@ export function AuthModal({
         try { ts.remove(turnstileWidgetId.current) } catch { /* ignore */ }
         turnstileWidgetId.current = null
       }
+      setTurnstileReady(true)
       turnstileWidgetId.current = ts.render(turnstileRef.current, {
         sitekey: siteKey,
         theme: 'dark',
@@ -96,7 +105,7 @@ export function AuthModal({
         turnstileWidgetId.current = null
       }
     }
-  }, [open, siteKey, mode])
+  }, [open, siteKey, needTurnstile, mode])
 
   if (!open) return null
 
@@ -115,7 +124,7 @@ export function AuthModal({
       return
     }
 
-    if (siteKey && !turnstileToken) {
+    if (needTurnstile && !turnstileToken) {
       setFieldError('Completa la verificación de seguridad.')
       return
     }
@@ -263,15 +272,23 @@ export function AuthModal({
             )}
           </div>
 
-          {siteKey && (
-            <div className="flex justify-center pt-1">
-              <div ref={turnstileRef} />
+          {needTurnstile && (
+            <div className="pt-1 space-y-2">
+              {!turnstileReady && (
+                <div className="flex items-center justify-center gap-2 rounded-xl border border-[#242933] bg-[#07080A] py-4 text-xs text-[#9097A6]">
+                  <Loader2 className="h-4 w-4 motion-safe:animate-spin text-[#8FD3FF]" />
+                  <span>Cargando verificación de seguridad…</span>
+                </div>
+              )}
+              <div className="flex justify-center">
+                <div ref={turnstileRef} />
+              </div>
             </div>
           )}
 
           <button
             type="submit"
-            disabled={submitting || (Boolean(siteKey) && !turnstileToken)}
+            disabled={submitting || (needTurnstile && !turnstileToken)}
             className="w-full flex items-center justify-center gap-2 rounded-2xl bg-[#B6F23B] py-3 text-sm font-extrabold text-[#0B1203] hover:brightness-105 disabled:opacity-60 cursor-pointer"
           >
             {submitting && <Loader2 className="h-4 w-4 motion-safe:animate-spin" />}

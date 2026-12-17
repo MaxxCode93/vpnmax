@@ -342,6 +342,8 @@ export function AdminSystemSection({
     login_enabled: system.settings?.login_enabled ?? true,
     register_enabled: system.settings?.register_enabled ?? true,
     maintenance_mode: system.settings?.maintenance_mode ?? false,
+    turnstile_login_enabled: system.settings?.turnstile_login_enabled ?? true,
+    turnstile_register_enabled: system.settings?.turnstile_register_enabled ?? true,
     maintenance_message:
       system.settings?.maintenance_message ??
       'Estamos realizando mejoras en la plataforma. Volvemos pronto.',
@@ -436,6 +438,32 @@ export function AdminSystemSection({
             >
               <span>Modo mantenimiento</span>
               <span>{sysCfg.maintenance_mode ? 'Activo' : 'Desactivado'}</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setSysCfg((p) => ({ ...p, turnstile_login_enabled: !(p.turnstile_login_enabled ?? true) }))}
+              className={`flex items-center justify-between rounded-2xl border px-4 py-3 text-xs font-bold cursor-pointer ${
+                (sysCfg.turnstile_login_enabled ?? true)
+                  ? 'border-[#8FD3FF]/45 bg-[#8FD3FF]/10 text-[#8FD3FF]'
+                  : 'border-[#242933] bg-[#07080A] text-[#9097A6]'
+              }`}
+            >
+              <span>CAPTCHA en Login</span>
+              <span>{(sysCfg.turnstile_login_enabled ?? true) ? 'Activo' : 'Deshabilitado'}</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setSysCfg((p) => ({ ...p, turnstile_register_enabled: !(p.turnstile_register_enabled ?? true) }))}
+              className={`flex items-center justify-between rounded-2xl border px-4 py-3 text-xs font-bold cursor-pointer ${
+                (sysCfg.turnstile_register_enabled ?? true)
+                  ? 'border-[#8FD3FF]/45 bg-[#8FD3FF]/10 text-[#8FD3FF]'
+                  : 'border-[#242933] bg-[#07080A] text-[#9097A6]'
+              }`}
+            >
+              <span>CAPTCHA en Registro</span>
+              <span>{(sysCfg.turnstile_register_enabled ?? true) ? 'Activo' : 'Deshabilitado'}</span>
             </button>
           </div>
 

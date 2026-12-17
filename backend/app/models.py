@@ -216,6 +216,8 @@ class SystemSettings(Base):
     login_enabled: Mapped[bool] = mapped_column(Boolean, default=True)
     register_enabled: Mapped[bool] = mapped_column(Boolean, default=True)
     maintenance_mode: Mapped[bool] = mapped_column(Boolean, default=False)
+    turnstile_login_enabled: Mapped[bool] = mapped_column(Boolean, default=True)
+    turnstile_register_enabled: Mapped[bool] = mapped_column(Boolean, default=True)
     maintenance_message: Mapped[str] = mapped_column(
         String(280),
         default="Estamos realizando mejoras en la plataforma. Volvemos pronto.",

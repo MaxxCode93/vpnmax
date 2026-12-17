@@ -41,6 +41,8 @@ def auth_status(db: Session = Depends(get_db)):
         "maintenance_mode": bool(cfg.maintenance_mode),
         "maintenance_message": cfg.maintenance_message,
         "turnstile_site_key": settings().turnstile_site_key.strip() or None,
+        "turnstile_login_enabled": bool(cfg.turnstile_login_enabled),
+        "turnstile_register_enabled": bool(cfg.turnstile_register_enabled),
     }
 
 

@@ -646,6 +646,8 @@ class SystemSettingsIn(BaseModel):
     login_enabled: bool
     register_enabled: bool
     maintenance_mode: bool
+    turnstile_login_enabled: bool = True
+    turnstile_register_enabled: bool = True
     maintenance_message: str = Field(min_length=4, max_length=280)
 
 
@@ -675,6 +677,8 @@ def system(admin: User = Depends(require_admin), db: Session = Depends(get_db)):
             "register_enabled": bool(sys_cfg.register_enabled),
             "maintenance_mode": bool(sys_cfg.maintenance_mode),
             "maintenance_message": sys_cfg.maintenance_message,
+            "turnstile_login_enabled": bool(sys_cfg.turnstile_login_enabled),
+            "turnstile_register_enabled": bool(sys_cfg.turnstile_register_enabled),
         },
         "mail_enabled": mailer.enabled(),
         "smtp_port": cfg.smtp_port,
@@ -1037,6 +1041,8 @@ def update_system_settings(
     sys_cfg.login_enabled = payload.login_enabled
     sys_cfg.register_enabled = payload.register_enabled
     sys_cfg.maintenance_mode = payload.maintenance_mode
+    sys_cfg.turnstile_login_enabled = payload.turnstile_login_enabled
+    sys_cfg.turnstile_register_enabled = payload.turnstile_register_enabled
     sys_cfg.maintenance_message = payload.maintenance_message.strip()
     sys_cfg.updated_at = datetime.utcnow()
     log_action(
