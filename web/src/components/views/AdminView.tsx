@@ -75,7 +75,7 @@ export function AdminView({
   const [plans, setPlans] = useState<AdminPlanItem[]>([])
   const [auditLogs, setAuditLogs] = useState<AdminAuditItem[]>([])
   const [systemInfo, setSystemInfo] = useState<AdminSystemInfo | null>(null)
-  const [paymentConfig, setPaymentConfig] = useState<AdminPaymentConfigResponse>({ accounts: [], whatsapp_admins: [] })
+  const [paymentConfig, setPaymentConfig] = useState<AdminPaymentConfigResponse>({ proof_method_enabled: true, whatsapp_method_enabled: true, accounts: [], whatsapp_admins: [] })
   const [emailTemplates, setEmailTemplates] = useState<AdminEmailTemplatesResponse>({ smtp_configured: false, items: [] })
 
   const notify = useCallback((text: string, isError = false) => {

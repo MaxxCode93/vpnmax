@@ -1,6 +1,7 @@
 import {
   AlertCircle,
   Check,
+  ChevronDown,
   Clock,
   Copy,
   CreditCard,
@@ -97,6 +98,7 @@ export function PlanesView({
   onRefreshAll: () => Promise<void>
 }) {
   const [selectedId, setSelectedId] = useState<number | null>(preselectedPlanId)
+  const [payMode, setPayMode] = useState<'proof' | 'whatsapp'>('proof')
   const [method, setMethod] = useState<PaymentMethodId>('bandec')
   const [paymentRef, setPaymentRef] = useState('')
   const [contact, setContact] = useState('')
@@ -104,6 +106,8 @@ export function PlanesView({
   const [proofFile, setProofFile] = useState<File | null>(null)
   const [proofPreviewUrl, setProofPreviewUrl] = useState<string | null>(null)
 
+  const [proofEnabled, setProofEnabled] = useState(true)
+  const [whatsappEnabled, setWhatsappEnabled] = useState(true)
   const [accounts, setAccounts] = useState<PaymentAccountOut[]>([])
   const [whatsappAdmins, setWhatsappAdmins] = useState<AdminWhatsappOut[]>([])
   const [optionsLoading, setOptionsLoading] = useState(true)
@@ -129,8 +133,15 @@ export function PlanesView({
     fetchPaymentOptions()
       .then((res) => {
         if (!active) return
+        setProofEnabled(res.proof_method_enabled)
+        setWhatsappEnabled(res.whatsapp_method_enabled)
         setAccounts(res.accounts)
         setWhatsappAdmins(res.whatsapp_admins)
+        if (!res.proof_method_enabled && res.whatsapp_method_enabled) {
+          setPayMode('whatsapp')
+        } else if (res.proof_method_enabled) {
+          setPayMode('proof')
+        }
         if (res.accounts.length > 0) {
           const firstMethod = res.accounts[0].method
           if (firstMethod === 'bandec' || firstMethod === 'bpa' || firstMethod === 'saldo_movil') {
@@ -273,13 +284,22 @@ export function PlanesView({
 
   const buildPendingWaText = (p: PurchaseOut) => {
     const m = p.payment_method ? (METHOD_META[p.payment_method as PaymentMethodId]?.short ?? p.payment_method) : 'Manual'
-    return `Hola, soy ${me.email}. Envié solicitud #${p.id} para el plan "${p.plan}" (${formatCup(p.price_cup)}) por ${m}. Ref: ${p.payment_ref ?? '—'}. Adjunto captura del SMS.`
+    return `Hola, soy ${me.email}. Envié solicitud #${p.id} para el plan "${p.plan}" (${formatCup(p.price_cup)}) por ${m}. Ref: ${p.payment_ref ?? '—'}.`
   }
 
-  const buildDirectWaText = () => {
-    const planText = activePlanObj ? `${activePlanObj.name} (${formatCup(activePlanObj.price_cup)})` : 'un plan'
-    return `Hola, soy ${me.email}. Quiero pagar ${planText} por ${METHOD_META[method].short}${paymentRef.trim() ? ` (Ref: ${paymentRef.trim()})` : ''}.`
+  const buildWhatsappOnlyText = () => {
+    const planText = activePlanObj ? `«${activePlanObj.name}» (${formatCup(activePlanObj.price_cup)})` : 'un plan'
+    return `Hola, soy ${me.email}. Quiero activar el plan ${planText} vía WhatsApp. Enseguida envío mi comprobante de pago.`
   }
+
+  const effectiveMode =
+    !proofEnabled && !whatsappEnabled
+      ? 'none'
+      : proofEnabled && whatsappEnabled
+        ? payMode
+        : proofEnabled
+          ? 'proof'
+          : 'whatsapp'
 
   return (
     <div className="space-y-4">
@@ -292,7 +312,7 @@ export function PlanesView({
               <p className="text-xs text-[#9097A6]">
                 {me.plan && !me.unlimited
                   ? 'Los GB y días se suman a tu plan activo.'
-                  : 'Paga primero y envía tu captura del SMS.'}
+                  : 'Selecciona el plan que deseas activar.'}
               </p>
             </div>
             {me.plan && !me.unlimited && (
@@ -353,7 +373,7 @@ export function PlanesView({
           )}
         </section>
 
-        {/* Right: Payment Instructions + Proof Upload OR Pending Card */}
+        {/* Right: Payment Flow */}
         <section className="lg:col-span-6 rounded-3xl border border-[#242933] bg-[#101215]/95 p-5 space-y-4">
           {errorMsg && (
             <div
@@ -405,7 +425,7 @@ export function PlanesView({
                 </div>
               </div>
 
-              {whatsappAdmins.length > 0 && (
+              {whatsappEnabled && whatsappAdmins.length > 0 && (
                 <div className="rounded-2xl border border-[#1A1E26] bg-[#07080A]/80 p-3.5 space-y-2">
                   <p className="text-xs font-semibold text-[#F4F6F8]">
                     ¿Quieres agilizar por WhatsApp?
@@ -459,202 +479,322 @@ export function PlanesView({
                 </button>
               </div>
             </div>
+          ) : effectiveMode === 'none' ? (
+            <div className="rounded-2xl border border-[#FFB547]/40 bg-[#FFB547]/10 p-4 text-xs text-[#F4F6F8]">
+              Los métodos de pago están pausados temporalmente. Vuelve a intentarlo más tarde.
+            </div>
           ) : (
-            <form onSubmit={(e) => void handleSubmit(e)} className="space-y-3.5">
-              <div className="flex items-center justify-between gap-2">
-                <h3 className="text-sm font-extrabold">2. Pagar y enviar comprobante</h3>
-                {activePlanObj && (
-                  <span className="font-mono text-xs font-extrabold text-[#B6F23B]">
-                    {formatCup(activePlanObj.price_cup)}
-                  </span>
-                )}
-              </div>
+            <div className="space-y-3.5">
+              {/* Top Mode Switcher when both methods are enabled */}
+              {proofEnabled && whatsappEnabled && (
+                <div className="grid grid-cols-2 gap-2 rounded-2xl border border-[#1A1E26] bg-[#07080A] p-1">
+                  <button
+                    type="button"
+                    onClick={() => setPayMode('proof')}
+                    className={`inline-flex items-center justify-center gap-1.5 rounded-xl py-2 text-xs font-bold transition-colors cursor-pointer ${
+                      effectiveMode === 'proof'
+                        ? 'bg-[#B6F23B] text-[#0B1203]'
+                        : 'text-[#9097A6] hover:text-[#F4F6F8]'
+                    }`}
+                  >
+                    <Upload className="h-3.5 w-3.5" />
+                    Enviar comprobante
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setPayMode('whatsapp')}
+                    className={`inline-flex items-center justify-center gap-1.5 rounded-xl py-2 text-xs font-bold transition-colors cursor-pointer ${
+                      effectiveMode === 'whatsapp'
+                        ? 'bg-[#B6F23B] text-[#0B1203]'
+                        : 'text-[#9097A6] hover:text-[#F4F6F8]'
+                    }`}
+                  >
+                    <MessageCircle className="h-3.5 w-3.5" />
+                    Vía WhatsApp
+                  </button>
+                </div>
+              )}
 
-              {/* Payment Method Tabs */}
-              <div className="grid grid-cols-3 gap-2">
-                {(['bandec', 'bpa', 'saldo_movil'] as PaymentMethodId[]).map((m) => {
-                  const active = method === m
-                  return (
-                    <button
-                      key={m}
-                      type="button"
-                      onClick={() => setMethod(m)}
-                      className={`inline-flex items-center justify-center gap-1.5 rounded-xl border py-2 px-2 text-xs font-bold transition-colors cursor-pointer ${
-                        active
-                          ? 'border-[#B6F23B] bg-[#B6F23B]/15 text-[#B6F23B]'
-                          : 'border-[#242933] bg-[#07080A] text-[#9097A6] hover:text-[#F4F6F8]'
-                      }`}
-                    >
-                      {m === 'saldo_movil' ? (
-                        <Smartphone className="h-3.5 w-3.5 shrink-0" />
-                      ) : (
-                        <CreditCard className="h-3.5 w-3.5 shrink-0" />
-                      )}
-                      {METHOD_META[m].short}
-                    </button>
-                  )
-                })}
-              </div>
+              {effectiveMode === 'proof' ? (
+                <form onSubmit={(e) => void handleSubmit(e)} className="space-y-3.5">
+                  <div className="flex items-center justify-between gap-2">
+                    <h3 className="text-sm font-extrabold">2. Pagar y enviar comprobante</h3>
+                    {activePlanObj && (
+                      <span className="font-mono text-xs font-extrabold text-[#B6F23B]">
+                        {formatCup(activePlanObj.price_cup)}
+                      </span>
+                    )}
+                  </div>
 
-              {/* Active Receiver Accounts for Selected Method */}
-              <div className="rounded-2xl border border-[#1A1E26] bg-[#07080A]/85 p-3 space-y-2">
-                <p className="text-[11px] font-semibold text-[#9097A6]">
-                  {METHOD_META[method].title} · Datos para transferir
-                </p>
-                {optionsLoading ? (
-                  <div className="h-10 animate-pulse rounded-xl bg-[#171A20]" />
-                ) : methodAccounts.length === 0 ? (
-                  <p className="text-xs text-[#FFB547]">
-                    No hay cuentas de {METHOD_META[method].short} configuradas aún. Escribe a un admin por WhatsApp.
-                  </p>
-                ) : (
-                  <div className="space-y-2">
-                    {methodAccounts.map((acc) => {
-                      const copyId = `acc-${acc.id}`
+                  {/* Payment Method Tabs */}
+                  <div className="grid grid-cols-3 gap-2">
+                    {(['bandec', 'bpa', 'saldo_movil'] as PaymentMethodId[]).map((m) => {
+                      const active = method === m
                       return (
-                        <div
-                          key={acc.id}
-                          className="flex items-center justify-between gap-2 rounded-xl border border-[#242933] bg-[#101215] px-3 py-2"
+                        <button
+                          key={m}
+                          type="button"
+                          onClick={() => setMethod(m)}
+                          className={`inline-flex items-center justify-center gap-1.5 rounded-xl border py-2 px-2 text-xs font-bold transition-colors cursor-pointer ${
+                            active
+                              ? 'border-[#B6F23B] bg-[#B6F23B]/15 text-[#B6F23B]'
+                              : 'border-[#242933] bg-[#07080A] text-[#9097A6] hover:text-[#F4F6F8]'
+                          }`}
                         >
-                          <div className="min-w-0">
-                            <p className="font-mono text-xs font-bold text-[#F4F6F8] truncate">
-                              {acc.account_number}
-                            </p>
-                            <p className="text-[11px] text-[#9097A6] truncate">
-                              {acc.label}
-                              {acc.holder_name ? ` · ${acc.holder_name}` : ''}
-                              {acc.instructions ? ` · ${acc.instructions}` : ''}
-                            </p>
-                          </div>
-                          <button
-                            type="button"
-                            onClick={() => void handleCopy(copyId, acc.account_number)}
-                            className="shrink-0 inline-flex items-center gap-1 rounded-lg border border-[#242933] bg-[#07080A] px-2.5 py-1 text-[11px] font-semibold text-[#8FD3FF] hover:border-[#8FD3FF]/50 cursor-pointer"
-                          >
-                            {copiedKey === copyId ? (
-                              <>
-                                <Check className="h-3 w-3 text-[#B6F23B]" />
-                                Copiado
-                              </>
-                            ) : (
-                              <>
-                                <Copy className="h-3 w-3" />
-                                Copiar
-                              </>
-                            )}
-                          </button>
-                        </div>
+                          {m === 'saldo_movil' ? (
+                            <Smartphone className="h-3.5 w-3.5 shrink-0" />
+                          ) : (
+                            <CreditCard className="h-3.5 w-3.5 shrink-0" />
+                          )}
+                          {METHOD_META[m].short}
+                        </button>
                       )
                     })}
                   </div>
-                )}
-              </div>
 
-              {/* Reference + SMS Screenshot (Required) */}
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-                <div>
-                  <label htmlFor="plan-ref" className="block text-[11px] font-semibold text-[#9097A6] mb-1">
-                    {METHOD_META[method].refLabel} *
-                  </label>
-                  <input
-                    id="plan-ref"
-                    type="text"
-                    required
-                    maxLength={120}
-                    value={paymentRef}
-                    onChange={(e) => setPaymentRef(e.target.value)}
-                    placeholder={METHOD_META[method].refPlaceholder}
-                    className="w-full rounded-xl border border-[#242933] bg-[#07080A] px-3 py-2 font-mono text-xs text-[#F4F6F8] placeholder:text-[#5D6575] focus:border-[#B6F23B] focus:outline-none"
-                  />
-                </div>
-                <div>
-                  <label htmlFor="plan-contact" className="block text-[11px] font-semibold text-[#9097A6] mb-1">
-                    Tu WhatsApp / Telegram (opcional)
-                  </label>
-                  <input
-                    id="plan-contact"
-                    type="text"
-                    maxLength={120}
-                    value={contact}
-                    onChange={(e) => setContact(e.target.value)}
-                    placeholder="Ej. +53 5XXXXXXX o @usuario"
-                    className="w-full rounded-xl border border-[#242933] bg-[#07080A] px-3 py-2 text-xs text-[#F4F6F8] placeholder:text-[#5D6575] focus:border-[#B6F23B] focus:outline-none"
-                  />
-                </div>
-              </div>
+                  {/* Active Receiver Accounts */}
+                  <div className="rounded-2xl border border-[#1A1E26] bg-[#07080A]/85 p-3 space-y-2">
+                    <p className="text-[11px] font-semibold text-[#9097A6]">
+                      {METHOD_META[method].title} · Datos para transferir
+                    </p>
+                    {optionsLoading ? (
+                      <div className="h-10 animate-pulse rounded-xl bg-[#171A20]" />
+                    ) : methodAccounts.length === 0 ? (
+                      <p className="text-xs text-[#FFB547]">
+                        No hay cuentas de {METHOD_META[method].short} configuradas aún.
+                      </p>
+                    ) : (
+                      <div className="space-y-2">
+                        {methodAccounts.map((acc) => {
+                          const copyId = `acc-${acc.id}`
+                          return (
+                            <div
+                              key={acc.id}
+                              className="flex items-center justify-between gap-2 rounded-xl border border-[#242933] bg-[#101215] px-3 py-2"
+                            >
+                              <div className="min-w-0">
+                                <p className="font-mono text-xs font-bold text-[#F4F6F8] truncate">
+                                  {acc.account_number}
+                                </p>
+                                <p className="text-[11px] text-[#9097A6] truncate">
+                                  {acc.label}
+                                  {acc.holder_name ? ` · ${acc.holder_name}` : ''}
+                                  {acc.instructions ? ` · ${acc.instructions}` : ''}
+                                </p>
+                              </div>
+                              <button
+                                type="button"
+                                onClick={() => void handleCopy(copyId, acc.account_number)}
+                                className="shrink-0 inline-flex items-center gap-1 rounded-lg border border-[#242933] bg-[#07080A] px-2.5 py-1 text-[11px] font-semibold text-[#8FD3FF] hover:border-[#8FD3FF]/50 cursor-pointer"
+                              >
+                                {copiedKey === copyId ? (
+                                  <>
+                                    <Check className="h-3 w-3 text-[#B6F23B]" />
+                                    Copiado
+                                  </>
+                                ) : (
+                                  <>
+                                    <Copy className="h-3 w-3" />
+                                    Copiar
+                                  </>
+                                )}
+                              </button>
+                            </div>
+                          )
+                        })}
+                      </div>
+                    )}
+                  </div>
 
-              {/* Required SMS Screenshot Upload */}
-              <div>
-                <label className="block text-[11px] font-semibold text-[#9097A6] mb-1">
-                  Captura del SMS de confirmación (obligatoria, máx. 5 MB) *
-                </label>
-                <div className="flex items-center gap-3">
-                  <label className="flex-1 flex items-center justify-center gap-2 rounded-xl border border-dashed border-[#3A4152] bg-[#07080A] px-3 py-2.5 text-xs font-semibold text-[#F4F6F8] hover:border-[#B6F23B] cursor-pointer transition-colors">
-                    <Upload className="h-4 w-4 text-[#B6F23B] shrink-0" />
-                    <span className="truncate">
-                      {proofFile ? proofFile.name : 'Subir captura del SMS (JPG, PNG, WEBP)'}
-                    </span>
+                  {/* Reference + Contact */}
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                    <div>
+                      <label htmlFor="plan-ref" className="block text-[11px] font-semibold text-[#9097A6] mb-1">
+                        {METHOD_META[method].refLabel} *
+                      </label>
+                      <input
+                        id="plan-ref"
+                        type="text"
+                        required
+                        maxLength={120}
+                        value={paymentRef}
+                        onChange={(e) => setPaymentRef(e.target.value)}
+                        placeholder={METHOD_META[method].refPlaceholder}
+                        className="w-full rounded-xl border border-[#242933] bg-[#07080A] px-3 py-2 font-mono text-xs text-[#F4F6F8] placeholder:text-[#5D6575] focus:border-[#B6F23B] focus:outline-none"
+                      />
+                    </div>
+                    <div>
+                      <label htmlFor="plan-contact" className="block text-[11px] font-semibold text-[#9097A6] mb-1">
+                        Tu WhatsApp / Telegram (opcional)
+                      </label>
+                      <input
+                        id="plan-contact"
+                        type="text"
+                        maxLength={120}
+                        value={contact}
+                        onChange={(e) => setContact(e.target.value)}
+                        placeholder="Ej. +53 5XXXXXXX o @usuario"
+                        className="w-full rounded-xl border border-[#242933] bg-[#07080A] px-3 py-2 text-xs text-[#F4F6F8] placeholder:text-[#5D6575] focus:border-[#B6F23B] focus:outline-none"
+                      />
+                    </div>
+                  </div>
+
+                  {/* Required SMS Screenshot Upload */}
+                  <div>
+                    <label className="block text-[11px] font-semibold text-[#9097A6] mb-1">
+                      Captura del SMS de confirmación (obligatoria, máx. 5 MB) *
+                    </label>
+                    <div className="flex items-center gap-3">
+                      <label className="flex-1 flex items-center justify-center gap-2 rounded-xl border border-dashed border-[#3A4152] bg-[#07080A] px-3 py-2.5 text-xs font-semibold text-[#F4F6F8] hover:border-[#B6F23B] cursor-pointer transition-colors">
+                        <Upload className="h-4 w-4 text-[#B6F23B] shrink-0" />
+                        <span className="truncate">
+                          {proofFile ? proofFile.name : 'Subir captura del SMS (JPG, PNG, WEBP)'}
+                        </span>
+                        <input
+                          type="file"
+                          accept="image/jpeg,image/png,image/webp"
+                          onChange={handleFileChange}
+                          className="sr-only"
+                        />
+                      </label>
+                      {proofPreviewUrl && (
+                        <img
+                          src={proofPreviewUrl}
+                          alt="Vista previa de captura"
+                          className="h-11 w-11 rounded-lg object-cover border border-[#242933] shrink-0"
+                        />
+                      )}
+                    </div>
+                  </div>
+
+                  <div>
+                    <label htmlFor="plan-note" className="block text-[11px] font-semibold text-[#9097A6] mb-1">
+                      Nota adicional (opcional)
+                    </label>
                     <input
-                      type="file"
-                      accept="image/jpeg,image/png,image/webp"
-                      onChange={handleFileChange}
-                      className="sr-only"
+                      id="plan-note"
+                      type="text"
+                      maxLength={300}
+                      value={note}
+                      onChange={(e) => setNote(e.target.value)}
+                      placeholder="Cualquier aclaración sobre tu transferencia"
+                      className="w-full rounded-xl border border-[#242933] bg-[#07080A] px-3 py-2 text-xs text-[#F4F6F8] placeholder:text-[#5D6575] focus:border-[#B6F23B] focus:outline-none"
                     />
-                  </label>
-                  {proofPreviewUrl && (
-                    <img
-                      src={proofPreviewUrl}
-                      alt="Vista previa de captura"
-                      className="h-11 w-11 rounded-lg object-cover border border-[#242933] shrink-0"
-                    />
+                  </div>
+
+                  <button
+                    type="submit"
+                    disabled={submitting || !activePlanObj}
+                    className="w-full inline-flex items-center justify-center gap-2 rounded-xl bg-[#B6F23B] py-2.5 text-xs font-extrabold text-[#0B1203] hover:brightness-105 cursor-pointer disabled:opacity-50"
+                  >
+                    {submitting && <Loader2 className="h-4 w-4 motion-safe:animate-spin" />}
+                    {submitting ? 'Subiendo comprobante…' : 'Enviar solicitud con comprobante'}
+                  </button>
+                </form>
+              ) : (
+                /* Method 2: WhatsApp direct chat (Option 2) */
+                <div className="space-y-4">
+                  <div className="flex items-center justify-between gap-2">
+                    <h3 className="text-sm font-extrabold">2. Pagar vía WhatsApp</h3>
+                    {activePlanObj && (
+                      <span className="font-mono text-xs font-extrabold text-[#B6F23B]">
+                        {formatCup(activePlanObj.price_cup)}
+                      </span>
+                    )}
+                  </div>
+
+                  {activePlanObj && (
+                    <div className="rounded-2xl border border-[#1A1E26] bg-[#07080A]/85 p-3.5 space-y-1 text-xs">
+                      <p className="font-bold text-[#F4F6F8]">
+                        Plan seleccionado: {activePlanObj.name}
+                      </p>
+                      <p className="text-[#9097A6]">
+                        {activePlanObj.traffic_gb === 0 ? 'Ilimitado' : `${activePlanObj.traffic_gb} GB`} ·{' '}
+                        {activePlanObj.days} días · Cuenta:{' '}
+                        <span className="font-mono text-[#8FD3FF]">{me.email}</span>
+                      </p>
+                    </div>
+                  )}
+
+                  <ol className="space-y-1.5 text-xs text-[#9097A6] list-decimal list-inside">
+                    <li>Elige un administrador de WhatsApp abajo para coordinar el pago.</li>
+                    <li>Envía tu captura del SMS (BANDEC, BPA o Saldo móvil) junto con tu correo.</li>
+                    <li>El administrador activará el plan directamente en tu cuenta.</li>
+                  </ol>
+
+                  {whatsappAdmins.length === 0 ? (
+                    <p className="text-xs text-[#FFB547]">
+                      No hay números de WhatsApp de administradores configurados en este momento.
+                    </p>
+                  ) : (
+                    <div className="space-y-2">
+                      {whatsappAdmins.map((wa) => (
+                        <a
+                          key={wa.id}
+                          href={buildWhatsappUrl(wa.phone, buildWhatsappOnlyText())}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="flex items-center justify-between gap-3 rounded-2xl border border-[#B6F23B]/45 bg-[#B6F23B]/10 px-4 py-3 text-xs font-bold text-[#B6F23B] hover:bg-[#B6F23B]/18 transition-colors"
+                        >
+                          <span className="inline-flex items-center gap-2">
+                            <MessageCircle className="h-4 w-4" />
+                            <span>Pagar con {wa.name}</span>
+                          </span>
+                          <span className="font-mono text-[11px] text-[#F4F6F8]">{wa.phone}</span>
+                        </a>
+                      ))}
+                    </div>
+                  )}
+
+                  {accounts.length > 0 && (
+                    <details className="border-t border-[#1A1E26] pt-3">
+                      <summary className="flex items-center justify-between text-xs font-semibold text-[#9097A6] hover:text-[#F4F6F8] cursor-pointer list-none">
+                        <span>Ver tarjetas / números disponibles ({accounts.length})</span>
+                        <ChevronDown className="h-4 w-4" />
+                      </summary>
+                      <div className="mt-2.5 space-y-2">
+                        {accounts.map((acc) => {
+                          const copyId = `wa-acc-${acc.id}`
+                          return (
+                            <div
+                              key={acc.id}
+                              className="flex items-center justify-between gap-2 rounded-xl border border-[#1A1E26] bg-[#07080A] px-3 py-2 text-xs"
+                            >
+                              <div className="min-w-0">
+                                <p className="font-mono font-bold text-[#F4F6F8] truncate">
+                                  [{METHOD_META[acc.method]?.short ?? acc.method}] {acc.account_number}
+                                </p>
+                                <p className="text-[11px] text-[#9097A6] truncate">
+                                  {acc.label}
+                                  {acc.holder_name ? ` · ${acc.holder_name}` : ''}
+                                </p>
+                              </div>
+                              <button
+                                type="button"
+                                onClick={() => void handleCopy(copyId, acc.account_number)}
+                                className="shrink-0 inline-flex items-center gap-1 rounded-lg border border-[#242933] bg-[#101215] px-2 py-1 text-[11px] font-semibold text-[#8FD3FF] cursor-pointer"
+                              >
+                                {copiedKey === copyId ? (
+                                  <>
+                                    <Check className="h-3 w-3 text-[#B6F23B]" />
+                                    Copiado
+                                  </>
+                                ) : (
+                                  <>
+                                    <Copy className="h-3 w-3" />
+                                    Copiar
+                                  </>
+                                )}
+                              </button>
+                            </div>
+                          )
+                        })}
+                      </div>
+                    </details>
                   )}
                 </div>
-              </div>
-
-              <div>
-                <label htmlFor="plan-note" className="block text-[11px] font-semibold text-[#9097A6] mb-1">
-                  Nota adicional (opcional)
-                </label>
-                <input
-                  id="plan-note"
-                  type="text"
-                  maxLength={300}
-                  value={note}
-                  onChange={(e) => setNote(e.target.value)}
-                  placeholder="Cualquier aclaración sobre tu transferencia"
-                  className="w-full rounded-xl border border-[#242933] bg-[#07080A] px-3 py-2 text-xs text-[#F4F6F8] placeholder:text-[#5D6575] focus:border-[#B6F23B] focus:outline-none"
-                />
-              </div>
-
-              <button
-                type="submit"
-                disabled={submitting || !activePlanObj}
-                className="w-full inline-flex items-center justify-center gap-2 rounded-xl bg-[#B6F23B] py-2.5 text-xs font-extrabold text-[#0B1203] hover:brightness-105 cursor-pointer disabled:opacity-50"
-              >
-                {submitting && <Loader2 className="h-4 w-4 motion-safe:animate-spin" />}
-                {submitting ? 'Subiendo comprobante…' : 'Enviar solicitud con comprobante'}
-              </button>
-
-              {whatsappAdmins.length > 0 && (
-                <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[#1A1E26] pt-2.5">
-                  <span className="text-[11px] text-[#9097A6]">O escribe directo al admin:</span>
-                  <div className="flex flex-wrap gap-1.5">
-                    {whatsappAdmins.map((wa) => (
-                      <a
-                        key={wa.id}
-                        href={buildWhatsappUrl(wa.phone, buildDirectWaText())}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="inline-flex items-center gap-1 rounded-lg border border-[#242933] bg-[#07080A] px-2.5 py-1 text-[11px] font-semibold text-[#B6F23B] hover:border-[#B6F23B]/50"
-                      >
-                        <MessageCircle className="h-3 w-3" />
-                        {wa.name}
-                      </a>
-                    ))}
-                  </div>
-                </div>
               )}
-            </form>
+            </div>
           )}
         </section>
       </div>

@@ -8,7 +8,7 @@ from sqlalchemy.orm import Session
 
 from ..config import settings
 from ..db import get_db
-from ..models import AdminWhatsapp, PaymentAccount, PurchaseRequest, User
+from ..models import AdminWhatsapp, PaymentAccount, PaymentSettings, PurchaseRequest, User
 from ..purchases import PurchaseError, cancel_request, create_request
 from ..schemas import (
     AdminWhatsappOut,
@@ -20,6 +20,16 @@ from ..schemas import (
 from .account import current_user, purchase_out
 
 router = APIRouter(prefix="/purchases", tags=["purchases"])
+
+
+def _get_payment_settings(db: Session) -> PaymentSettings:
+    row = db.get(PaymentSettings, 1)
+    if row is None:
+        row = PaymentSettings(id=1, proof_method_enabled=True, whatsapp_method_enabled=True)
+        db.add(row)
+        db.commit()
+        db.refresh(row)
+    return row
 
 ALLOWED_IMAGE_TYPES = {
     "image/jpeg": "jpg",
@@ -54,7 +64,10 @@ def payment_options(user: User = Depends(current_user), db: Session = Depends(ge
         .where(AdminWhatsapp.is_active.is_(True))
         .order_by(AdminWhatsapp.id)
     ).all()
+    cfg = _get_payment_settings(db)
     return PaymentOptionsOut(
+        proof_method_enabled=bool(cfg.proof_method_enabled),
+        whatsapp_method_enabled=bool(cfg.whatsapp_method_enabled),
         accounts=[
             PaymentAccountOut(
                 id=a.id,
@@ -93,6 +106,12 @@ async def create_web_with_proof(
     user: User = Depends(current_user),
     db: Session = Depends(get_db),
 ):
+    cfg = _get_payment_settings(db)
+    if not cfg.proof_method_enabled:
+        raise HTTPException(
+            status_code=403,
+            detail="El método de pago con comprobante está deshabilitado temporalmente.",
+        )
     ref_clean = " ".join((payment_ref or "").split())
     if len(ref_clean) < 3:
         raise HTTPException(

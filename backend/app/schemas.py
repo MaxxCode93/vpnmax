@@ -114,5 +114,7 @@ class AdminWhatsappOut(BaseModel):
 
 
 class PaymentOptionsOut(BaseModel):
+    proof_method_enabled: bool = True
+    whatsapp_method_enabled: bool = True
     accounts: list[PaymentAccountOut]
     whatsapp_admins: list[AdminWhatsappOut]

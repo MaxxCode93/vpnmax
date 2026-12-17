@@ -25,7 +25,7 @@ from .awg import wireguard_enabled
 from .config import settings
 from .db import get_db
 from .ikev2 import ikev2_enabled
-from .models import AdminWhatsapp, AuditLog, Device, EmailTemplate, PaymentAccount, Plan, PurchaseRequest, Subscription, UsageDaily, User
+from .models import AdminWhatsapp, AuditLog, Device, EmailTemplate, PaymentAccount, PaymentSettings, Plan, PurchaseRequest, Subscription, UsageDaily, User
 from .routers.account import current_user
 from .security import hash_password
 from .subscriptions import active_subscription, cut, extend, grant, set_unlimited, summary
@@ -711,11 +711,29 @@ class AdminWhatsappIn(BaseModel):
     is_active: bool = True
 
 
+class PaymentSettingsIn(BaseModel):
+    proof_method_enabled: bool
+    whatsapp_method_enabled: bool
+
+
+def _get_payment_settings(db: Session) -> PaymentSettings:
+    row = db.get(PaymentSettings, 1)
+    if row is None:
+        row = PaymentSettings(id=1, proof_method_enabled=True, whatsapp_method_enabled=True)
+        db.add(row)
+        db.commit()
+        db.refresh(row)
+    return row
+
+
 @router.get("/payment-config")
 def get_payment_config(admin: User = Depends(require_admin), db: Session = Depends(get_db)):
+    cfg = _get_payment_settings(db)
     accounts = db.scalars(select(PaymentAccount).order_by(PaymentAccount.method, PaymentAccount.id)).all()
     whatsapps = db.scalars(select(AdminWhatsapp).order_by(AdminWhatsapp.id)).all()
     return {
+        "proof_method_enabled": bool(cfg.proof_method_enabled),
+        "whatsapp_method_enabled": bool(cfg.whatsapp_method_enabled),
         "accounts": [
             {
                 "id": a.id,
@@ -956,3 +974,24 @@ def test_email_template(
     if not sent:
         raise HTTPException(status_code=502, detail="No se pudo enviar el correo de prueba")
     return {"ok": True, "to": admin.email}
+
+
+@router.put("/payment-settings")
+def update_payment_settings(
+    payload: PaymentSettingsIn,
+    admin: User = Depends(require_admin),
+    db: Session = Depends(get_db),
+):
+    cfg = _get_payment_settings(db)
+    cfg.proof_method_enabled = payload.proof_method_enabled
+    cfg.whatsapp_method_enabled = payload.whatsapp_method_enabled
+    cfg.updated_at = datetime.utcnow()
+    log_action(
+        db,
+        "pagos_modos",
+        "payment_settings",
+        f"comprobante={cfg.proof_method_enabled}, whatsapp={cfg.whatsapp_method_enabled}",
+        actor=admin.email,
+    )
+    db.commit()
+    return {"ok": True}

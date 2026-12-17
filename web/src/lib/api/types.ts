@@ -121,6 +121,8 @@ export interface AdminWhatsappOut {
 }
 
 export interface PaymentOptionsOut {
+  proof_method_enabled: boolean
+  whatsapp_method_enabled: boolean
   accounts: PaymentAccountOut[]
   whatsapp_admins: AdminWhatsappOut[]
 }

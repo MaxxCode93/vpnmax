@@ -140,7 +140,12 @@ class ApiClient(private val tokenStore: TokenStore) {
                 phone = w.getString("phone"),
             )
         }
-        return PaymentOptions(accounts = accounts, whatsappAdmins = whatsapps)
+        return PaymentOptions(
+            proofMethodEnabled = o.optBoolean("proof_method_enabled", true),
+            whatsappMethodEnabled = o.optBoolean("whatsapp_method_enabled", true),
+            accounts = accounts,
+            whatsappAdmins = whatsapps,
+        )
     }
 
     /** POST /purchases/web: envía solicitud con método, referencia y captura del SMS. */
@@ -429,6 +434,8 @@ data class AdminWhatsapp(
 )
 
 data class PaymentOptions(
+    val proofMethodEnabled: Boolean = true,
+    val whatsappMethodEnabled: Boolean = true,
     val accounts: List<PaymentAccount>,
     val whatsappAdmins: List<AdminWhatsapp>,
 )

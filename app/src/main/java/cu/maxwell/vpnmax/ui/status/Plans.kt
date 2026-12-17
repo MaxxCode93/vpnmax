@@ -29,6 +29,9 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -178,6 +181,91 @@ fun PlansPanel(
         }
 
         Spacer(Modifier.height(12.dp))
+
+        val proofEnabled = paymentOptions?.proofMethodEnabled ?: true
+        val waEnabled = paymentOptions?.whatsappMethodEnabled ?: true
+        var selectedMode by remember { mutableStateOf("proof") }
+        val activeMode = when {
+            !proofEnabled && !waEnabled -> "none"
+            proofEnabled && waEnabled -> selectedMode
+            proofEnabled -> "proof"
+            else -> "whatsapp"
+        }
+
+        if (activeMode == "none") {
+            Panel(
+                modifier = Modifier.fillMaxWidth(),
+                contentPadding = PaddingValues(14.dp),
+            ) {
+                Text(
+                    text = "Los métodos de pago están pausados temporalmente. Vuelve a intentarlo más tarde.",
+                    color = VpnMaxColors.Amber,
+                    fontSize = 12.sp,
+                    lineHeight = 17.sp,
+                )
+            }
+            Spacer(Modifier.height(12.dp))
+            return@Column
+        }
+
+        if (proofEnabled && waEnabled) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                listOf("proof" to "Enviar comprobante", "whatsapp" to "Vía WhatsApp").forEach { (id, title) ->
+                    val active = activeMode == id
+                    val shape = RoundedCornerShape(12.dp)
+                    Box(
+                        modifier = Modifier
+                            .weight(1f)
+                            .clip(shape)
+                            .background(if (active) VpnMaxColors.Signal else VpnMaxColors.Panel)
+                            .border(1.dp, if (active) VpnMaxColors.Signal else VpnMaxColors.Line, shape)
+                            .clickable { selectedMode = id }
+                            .padding(vertical = 10.dp),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text(
+                            text = title,
+                            color = if (active) VpnMaxColors.Bg else VpnMaxColors.Muted,
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.Bold,
+                        )
+                    }
+                }
+            }
+            Spacer(Modifier.height(10.dp))
+        }
+
+        if (activeMode == "whatsapp") {
+            Panel(
+                modifier = Modifier.fillMaxWidth(),
+                contentPadding = PaddingValues(14.dp),
+            ) {
+                Text(
+                    text = "1. Elige un administrador de WhatsApp.\n2. Envía tu captura de pago (BANDEC, BPA o Saldo móvil) y tu correo (${email ?: "tu cuenta"}).\n3. El admin activará el plan directamente.",
+                    color = VpnMaxColors.Muted,
+                    fontSize = 12.sp,
+                    lineHeight = 18.sp,
+                )
+            }
+            if (whatsapps.isNotEmpty()) {
+                Spacer(Modifier.height(10.dp))
+                whatsapps.forEach { wa ->
+                    val planText = selected?.let { "${it.name} (${price(it.priceCup)})" } ?: "un plan"
+                    val msg = "Hola, soy ${email ?: "usuario"}. Quiero activar el plan $planText vía WhatsApp. Enseguida envío mi comprobante de pago."
+                    SignalButton(
+                        text = "WhatsApp ${wa.name} · ${wa.phone}",
+                        tone = ButtonTone.Signal,
+                        onClick = { openWhatsapp(context, wa.phone, msg) },
+                    )
+                    Spacer(Modifier.height(8.dp))
+                }
+            }
+            Spacer(Modifier.height(12.dp))
+            return@Column
+        }
 
         // Vía de pago: BANDEC / BPA / Saldo móvil
         SectionLabel("VÍA DE PAGO")

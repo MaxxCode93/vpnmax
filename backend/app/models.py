@@ -194,3 +194,14 @@ class EmailTemplate(Base):
     body_text: Mapped[str] = mapped_column(Text)
     placeholders: Mapped[str] = mapped_column(String(255), default="")
     updated_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
+
+
+class PaymentSettings(Base):
+    """Habilita o deshabilita los 2 métodos de pago globales desde Admin."""
+
+    __tablename__ = "payment_settings"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, default=1)
+    proof_method_enabled: Mapped[bool] = mapped_column(Boolean, default=True)
+    whatsapp_method_enabled: Mapped[bool] = mapped_column(Boolean, default=True)
+    updated_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)

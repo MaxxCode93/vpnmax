@@ -14,6 +14,7 @@ import {
   deleteAdminPaymentAccount,
   deleteAdminWhatsapp,
   updateAdminPaymentAccount,
+  updateAdminPaymentSettings,
   updateAdminWhatsapp,
 } from '../../../lib/api/admin'
 import { formatApiError } from '../../../lib/api/errors'
@@ -45,6 +46,24 @@ export function AdminPaymentsSection({
   const [waPhone, setWaPhone] = useState('')
   const [savingWa, setSavingWa] = useState(false)
   const [busyKey, setBusyKey] = useState<string | null>(null)
+
+  const handleToggleMode = async (mode: 'proof' | 'whatsapp') => {
+    setBusyKey(`mode-${mode}`)
+    try {
+      const nextProof = mode === 'proof' ? !config.proof_method_enabled : config.proof_method_enabled
+      const nextWa = mode === 'whatsapp' ? !config.whatsapp_method_enabled : config.whatsapp_method_enabled
+      await updateAdminPaymentSettings({
+        proof_method_enabled: nextProof,
+        whatsapp_method_enabled: nextWa,
+      })
+      onNotify('Modos de pago actualizados.')
+      await onReload()
+    } catch (err) {
+      onNotify(formatApiError(err), true)
+    } finally {
+      setBusyKey(null)
+    }
+  }
 
   const handleAddAccount = async (e: React.FormEvent) => {
     e.preventDefault()
@@ -155,7 +174,46 @@ export function AdminPaymentsSection({
   }
 
   return (
-    <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
+    <div className="space-y-4">
+      {/* Global Payment Modes Toggle */}
+      <section className="rounded-3xl border border-[#242933] bg-[#101215]/95 p-5 flex flex-wrap items-center justify-between gap-4">
+        <div>
+          <h2 className="text-base font-extrabold">Modos de pago habilitados</h2>
+          <p className="text-xs text-[#9097A6] mt-0.5">
+            Activa o desactiva cada método en la pestaña Planes (Web y App Android).
+          </p>
+        </div>
+        <div className="flex flex-wrap gap-2.5">
+          <button
+            type="button"
+            disabled={busyKey === 'mode-proof'}
+            onClick={() => void handleToggleMode('proof')}
+            className={`inline-flex items-center gap-2 rounded-xl border px-3.5 py-2 text-xs font-bold cursor-pointer transition-colors ${
+              config.proof_method_enabled
+                ? 'border-[#B6F23B]/45 bg-[#B6F23B]/12 text-[#B6F23B]'
+                : 'border-[#FF6A55]/40 bg-[#FF6A55]/10 text-[#FF6A55]'
+            }`}
+          >
+            <span>Pagar y enviar comprobante:</span>
+            <span>{config.proof_method_enabled ? 'Habilitado' : 'Deshabilitado'}</span>
+          </button>
+          <button
+            type="button"
+            disabled={busyKey === 'mode-whatsapp'}
+            onClick={() => void handleToggleMode('whatsapp')}
+            className={`inline-flex items-center gap-2 rounded-xl border px-3.5 py-2 text-xs font-bold cursor-pointer transition-colors ${
+              config.whatsapp_method_enabled
+                ? 'border-[#B6F23B]/45 bg-[#B6F23B]/12 text-[#B6F23B]'
+                : 'border-[#FF6A55]/40 bg-[#FF6A55]/10 text-[#FF6A55]'
+            }`}
+          >
+            <span>Pagar vía WhatsApp:</span>
+            <span>{config.whatsapp_method_enabled ? 'Habilitado' : 'Deshabilitado'}</span>
+          </button>
+        </div>
+      </section>
+
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
       {/* Payment Accounts (BANDEC / BPA / Saldo móvil) */}
       <section className="lg:col-span-7 rounded-3xl border border-[#242933] bg-[#101215]/95 p-5 space-y-4">
         <div>
@@ -378,6 +436,7 @@ export function AdminPaymentsSection({
           </div>
         )}
       </section>
+      </div>
     </div>
   )
 }

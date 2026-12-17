@@ -315,6 +315,8 @@ export interface AdminWhatsappContact {
 }
 
 export interface AdminPaymentConfigResponse {
+  proof_method_enabled: boolean
+  whatsapp_method_enabled: boolean
   accounts: AdminPaymentAccount[]
   whatsapp_admins: AdminWhatsappContact[]
 }
@@ -402,4 +404,14 @@ export function resetAdminEmailTemplate(key: string): Promise<{ ok: boolean }> {
 
 export function testAdminEmailTemplate(key: string): Promise<{ ok: boolean; to: string }> {
   return apiJson(`/admin/api/emails/${encodeURIComponent(key)}/test`, { method: 'POST' })
+}
+
+export function updateAdminPaymentSettings(payload: {
+  proof_method_enabled: boolean
+  whatsapp_method_enabled: boolean
+}): Promise<{ ok: boolean }> {
+  return apiJson('/admin/api/payment-settings', {
+    method: 'PUT',
+    body: JSON.stringify(payload),
+  })
 }
