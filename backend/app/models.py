@@ -205,3 +205,19 @@ class PaymentSettings(Base):
     proof_method_enabled: Mapped[bool] = mapped_column(Boolean, default=True)
     whatsapp_method_enabled: Mapped[bool] = mapped_column(Boolean, default=True)
     updated_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
+
+
+class SystemSettings(Base):
+    """Control global de acceso (login, registro y modo mantenimiento)."""
+
+    __tablename__ = "system_settings"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, default=1)
+    login_enabled: Mapped[bool] = mapped_column(Boolean, default=True)
+    register_enabled: Mapped[bool] = mapped_column(Boolean, default=True)
+    maintenance_mode: Mapped[bool] = mapped_column(Boolean, default=False)
+    maintenance_message: Mapped[str] = mapped_column(
+        String(280),
+        default="Estamos realizando mejoras en la plataforma. Volvemos pronto.",
+    )
+    updated_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)

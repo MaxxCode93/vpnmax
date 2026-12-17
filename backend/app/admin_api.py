@@ -25,7 +25,7 @@ from .awg import wireguard_enabled
 from .config import settings
 from .db import get_db
 from .ikev2 import ikev2_enabled
-from .models import AdminWhatsapp, AuditLog, Device, EmailTemplate, PaymentAccount, PaymentSettings, Plan, PurchaseRequest, Subscription, UsageDaily, User
+from .models import AdminWhatsapp, AuditLog, Device, EmailTemplate, PaymentAccount, PaymentSettings, SystemSettings, Plan, PurchaseRequest, Subscription, UsageDaily, User
 from .routers.account import current_user
 from .security import hash_password
 from .subscriptions import active_subscription, cut, extend, grant, set_unlimited, summary
@@ -642,10 +642,40 @@ def audit(admin: User = Depends(require_admin), db: Session = Depends(get_db)):
     return [_audit_item(row) for row in rows]
 
 
+class SystemSettingsIn(BaseModel):
+    login_enabled: bool
+    register_enabled: bool
+    maintenance_mode: bool
+    maintenance_message: str = Field(min_length=4, max_length=280)
+
+
+def _get_system_settings(db: Session) -> SystemSettings:
+    row = db.get(SystemSettings, 1)
+    if row is None:
+        row = SystemSettings(
+            id=1,
+            login_enabled=True,
+            register_enabled=True,
+            maintenance_mode=False,
+            maintenance_message="Estamos realizando mejoras en la plataforma. Volvemos pronto.",
+        )
+        db.add(row)
+        db.commit()
+        db.refresh(row)
+    return row
+
+
 @router.get("/system")
-def system(admin: User = Depends(require_admin)):
+def system(admin: User = Depends(require_admin), db: Session = Depends(get_db)):
     cfg = settings()
+    sys_cfg = _get_system_settings(db)
     return {
+        "settings": {
+            "login_enabled": bool(sys_cfg.login_enabled),
+            "register_enabled": bool(sys_cfg.register_enabled),
+            "maintenance_mode": bool(sys_cfg.maintenance_mode),
+            "maintenance_message": sys_cfg.maintenance_message,
+        },
         "mail_enabled": mailer.enabled(),
         "smtp_port": cfg.smtp_port,
         "smtp_security": cfg.smtp_security,
@@ -991,6 +1021,29 @@ def update_payment_settings(
         "pagos_modos",
         "payment_settings",
         f"comprobante={cfg.proof_method_enabled}, whatsapp={cfg.whatsapp_method_enabled}",
+        actor=admin.email,
+    )
+    db.commit()
+    return {"ok": True}
+
+
+@router.put("/system/settings")
+def update_system_settings(
+    payload: SystemSettingsIn,
+    admin: User = Depends(require_admin),
+    db: Session = Depends(get_db),
+):
+    sys_cfg = _get_system_settings(db)
+    sys_cfg.login_enabled = payload.login_enabled
+    sys_cfg.register_enabled = payload.register_enabled
+    sys_cfg.maintenance_mode = payload.maintenance_mode
+    sys_cfg.maintenance_message = payload.maintenance_message.strip()
+    sys_cfg.updated_at = datetime.utcnow()
+    log_action(
+        db,
+        "sistema_ajustes",
+        "system_settings",
+        f"login={sys_cfg.login_enabled}, reg={sys_cfg.register_enabled}, mant={sys_cfg.maintenance_mode}",
         actor=admin.email,
     )
     db.commit()

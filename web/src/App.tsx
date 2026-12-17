@@ -16,8 +16,10 @@ import { AuthModal } from './components/views/AuthModal'
 import { CuentaView } from './components/views/CuentaView'
 import { type DashboardTab, EstadoView } from './components/views/EstadoView'
 import { LandingView } from './components/views/LandingView'
+import { MaintenanceView } from './components/views/MaintenanceView'
 import { PlanesView } from './components/views/PlanesView'
 import {
+  fetchAuthStatus,
   fetchDevices,
   fetchMe,
   fetchPlans,
@@ -29,7 +31,7 @@ import {
   webLogout,
 } from './lib/api/client'
 import { formatApiError } from './lib/api/errors'
-import type { DeviceOut, Me, PlanOut, PurchaseOut, UsageDayOut } from './lib/api/types'
+import type { AuthStatus, DeviceOut, Me, PlanOut, PurchaseOut, UsageDayOut } from './lib/api/types'
 
 const BASE_TABS: Array<{ id: DashboardTab; label: string; Icon: typeof Activity }> = [
   { id: 'estado', label: 'Estado', Icon: Activity },
@@ -316,6 +318,12 @@ function AuthenticatedWorkspace({
 export function App() {
   const [token, setToken] = useState<string | null>(() => getAccessToken())
   const [booting, setBooting] = useState(true)
+  const [authStatus, setAuthStatus] = useState<AuthStatus>({
+    login_enabled: true,
+    register_enabled: true,
+    maintenance_mode: false,
+    maintenance_message: 'Estamos realizando mejoras en la plataforma. Volvemos pronto.',
+  })
 
   const [plans, setPlans] = useState<PlanOut[]>([])
   const [plansLoading, setPlansLoading] = useState(true)
@@ -340,9 +348,10 @@ export function App() {
 
   useEffect(() => {
     const unsub = subscribeAccessToken(setToken)
-    refreshSession()
-      .catch(() => null)
-      .finally(() => setBooting(false))
+    Promise.all([
+      refreshSession().catch(() => null),
+      fetchAuthStatus().then(setAuthStatus).catch(() => null),
+    ]).finally(() => setBooting(false))
     return unsub
   }, [])
 
@@ -378,6 +387,13 @@ export function App() {
             setQueuedPlanId(null)
           }}
         />
+      ) : authStatus.maintenance_mode ? (
+        <MaintenanceView
+          message={authStatus.maintenance_message}
+          onAdminLogin={() => openAuth('login')}
+          onOpenAbout={() => setAboutOpen(true)}
+          onOpenLegal={setLegalDoc}
+        />
       ) : (
         <LandingView
           onOpenAuth={openAuth}
@@ -389,6 +405,7 @@ export function App() {
       <AuthModal
         open={authModalOpen}
         initialMode={authMode}
+        authStatus={authStatus}
         onClose={() => setAuthModalOpen(false)}
         onSuccess={() => setAuthModalOpen(false)}
       />

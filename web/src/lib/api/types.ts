@@ -126,3 +126,10 @@ export interface PaymentOptionsOut {
   accounts: PaymentAccountOut[]
   whatsapp_admins: AdminWhatsappOut[]
 }
+
+export interface AuthStatus {
+  login_enabled: boolean
+  register_enabled: boolean
+  maintenance_mode: boolean
+  maintenance_message: string
+}

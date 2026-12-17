@@ -2,16 +2,19 @@ import { AlertCircle, Eye, EyeOff, Loader2, Lock, Mail, X } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { webLogin, webRegister } from '../../lib/api/client'
 import { formatAuthError, PUBLIC_SERVER_NAME } from '../../lib/api/errors'
+import type { AuthStatus } from '../../lib/api/types'
 import { LogoM } from '../ui/BrandMark'
 
 export function AuthModal({
   open,
   initialMode,
+  authStatus,
   onClose,
   onSuccess,
 }: {
   open: boolean
   initialMode: 'login' | 'register'
+  authStatus?: AuthStatus
   onClose: () => void
   onSuccess: () => void
 }) {
@@ -24,7 +27,7 @@ export function AuthModal({
   const [serverError, setServerError] = useState<string | null>(null)
 
   useEffect(() => {
-    setMode(initialMode)
+    setMode(authStatus?.maintenance_mode || authStatus?.register_enabled === false ? 'login' : initialMode)
     setFieldError(null)
     setServerError(null)
   }, [initialMode, open])
@@ -125,6 +128,7 @@ export function AuthModal({
           </button>
           <button
             type="button"
+            disabled={Boolean(authStatus?.maintenance_mode || authStatus?.register_enabled === false)}
             onClick={() => {
               setMode('register')
               setFieldError(null)

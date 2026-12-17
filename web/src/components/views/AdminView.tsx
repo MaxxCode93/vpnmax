@@ -306,7 +306,7 @@ export function AdminView({
           {subTab === 'actividad' && <AdminAuditSection logs={auditLogs} />}
 
           {subTab === 'sistema' && systemInfo && (
-            <AdminSystemSection system={systemInfo} onNotify={notify} />
+            <AdminSystemSection system={systemInfo} onReload={handleFullSync} onNotify={notify} />
           )}
         </>
       )}

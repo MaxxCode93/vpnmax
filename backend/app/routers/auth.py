@@ -6,7 +6,7 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from ..db import get_db
-from ..models import User
+from ..models import SystemSettings, User
 from ..schemas import Credentials, TokenPair
 from ..ratelimit import key_for, limiter
 from ..security import create_token, decode_token, hash_password, verify_password
@@ -15,8 +15,46 @@ router = APIRouter(prefix="/auth", tags=["auth"])
 bearer = HTTPBearer(auto_error=False)
 
 
+def get_system_settings(db: Session) -> SystemSettings:
+    row = db.get(SystemSettings, 1)
+    if row is None:
+        row = SystemSettings(
+            id=1,
+            login_enabled=True,
+            register_enabled=True,
+            maintenance_mode=False,
+            maintenance_message="Estamos realizando mejoras en la plataforma. Volvemos pronto.",
+        )
+        db.add(row)
+        db.commit()
+        db.refresh(row)
+    return row
+
+
+@router.get("/status")
+def auth_status(db: Session = Depends(get_db)):
+    cfg = get_system_settings(db)
+    return {
+        "login_enabled": bool(cfg.login_enabled),
+        "register_enabled": bool(cfg.register_enabled),
+        "maintenance_mode": bool(cfg.maintenance_mode),
+        "maintenance_message": cfg.maintenance_message,
+    }
+
+
 @router.post("/register", response_model=TokenPair, status_code=status.HTTP_201_CREATED)
 def register(request: Request, payload: Credentials, db: Session = Depends(get_db)):
+    cfg = get_system_settings(db)
+    if cfg.maintenance_mode:
+        raise HTTPException(
+            status_code=503,
+            detail="Sistema en modo mantenimiento. Inténtalo más tarde.",
+        )
+    if not cfg.register_enabled:
+        raise HTTPException(
+            status_code=403,
+            detail="El registro de nuevas cuentas está deshabilitado temporalmente.",
+        )
     # Cada alta cuenta como intento: limita el alta masiva de cuentas desde una misma conexión.
     client = request.client.host if request.client else "desconocido"
     key = key_for("registro", client)
@@ -58,6 +96,20 @@ def login(payload: Credentials, db: Session = Depends(get_db)):
         raise HTTPException(status_code=401, detail="Credenciales incorrectas")
     if not user.is_active:
         raise HTTPException(status_code=403, detail="Cuenta suspendida")
+    cfg = get_system_settings(db)
+    if cfg.maintenance_mode and not user.is_admin:
+        raise HTTPException(status_code=503, detail="Sistema en modo mantenimiento")
+    cfg = get_system_settings(db)
+    if cfg.maintenance_mode and not user.is_admin:
+        raise HTTPException(
+            status_code=503,
+            detail="Sistema en modo mantenimiento. Solo acceso para administradores.",
+        )
+    if not cfg.login_enabled and not user.is_admin:
+        raise HTTPException(
+            status_code=403,
+            detail="El inicio de sesión está deshabilitado temporalmente.",
+        )
     limiter.register_success(key)
 
     user.last_login = datetime.utcnow()

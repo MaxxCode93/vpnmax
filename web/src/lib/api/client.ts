@@ -1,5 +1,6 @@
 import { ApiError, extractFastApiDetail } from './errors'
 import type {
+  AuthStatus,
   Credentials,
   DeviceOut,
   HealthProbeResult,
@@ -364,4 +365,8 @@ export async function fetchPurchaseProofBlobUrl(requestId: number): Promise<stri
   }
   const blob = await res.blob()
   return URL.createObjectURL(blob)
+}
+
+export function fetchAuthStatus(): Promise<AuthStatus> {
+  return apiJson<AuthStatus>('/auth/status', { method: 'GET' }, { auth: false, retryOn401: false })
 }

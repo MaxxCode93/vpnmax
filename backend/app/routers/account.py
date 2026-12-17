@@ -10,7 +10,7 @@ from sqlalchemy.orm import Session
 
 from .. import mailer
 from ..db import get_db
-from ..models import AuditLog, Device, PasswordChangeCode, Plan, PurchaseRequest, Subscription, UsageDaily, User
+from ..models import AuditLog, SystemSettings, Device, PasswordChangeCode, Plan, PurchaseRequest, Subscription, UsageDaily, User
 from ..purchases import pending_for
 from ..schemas import Me, PasswordChangeConfirmIn, PasswordChangeRequestOut, PlanOut, PurchaseOut, UsageDayOut
 from ..security import decode_token, hash_password, verify_password
@@ -39,6 +39,9 @@ def current_user(
         raise HTTPException(status_code=401, detail="Usuario inexistente")
     if not user.is_active:
         raise HTTPException(status_code=403, detail="Cuenta suspendida")
+    sys_cfg = db.get(SystemSettings, 1)
+    if sys_cfg and sys_cfg.maintenance_mode and not user.is_admin:
+        raise HTTPException(status_code=503, detail="Sistema en modo mantenimiento")
     return user
 
 

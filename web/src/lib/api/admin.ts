@@ -1,5 +1,5 @@
 import { apiJson, apiText } from './client'
-import type { PaymentMethodId, PurchaseStatus } from './types'
+import type { AuthStatus, PaymentMethodId, PurchaseStatus } from './types'
 
 export interface AdminOverviewStats {
   pending: number
@@ -136,6 +136,7 @@ export interface AdminPlanWriteIn {
 }
 
 export interface AdminSystemInfo {
+  settings?: AuthStatus
   mail_enabled: boolean
   smtp_port: number
   smtp_security: string
@@ -411,6 +412,13 @@ export function updateAdminPaymentSettings(payload: {
   whatsapp_method_enabled: boolean
 }): Promise<{ ok: boolean }> {
   return apiJson('/admin/api/payment-settings', {
+    method: 'PUT',
+    body: JSON.stringify(payload),
+  })
+}
+
+export function updateAdminSystemSettings(payload: AuthStatus): Promise<{ ok: boolean }> {
+  return apiJson('/admin/api/system/settings', {
     method: 'PUT',
     body: JSON.stringify(payload),
   })

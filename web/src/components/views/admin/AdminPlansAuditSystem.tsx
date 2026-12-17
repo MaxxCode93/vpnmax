@@ -1,5 +1,5 @@
 import { Loader2, Mail, Plus, Save, Server } from 'lucide-react'
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import {
   type AdminAuditItem,
   type AdminPlanItem,
@@ -7,8 +7,10 @@ import {
   createAdminPlan,
   sendAdminTestMail,
   updateAdminPlan,
+  updateAdminSystemSettings,
 } from '../../../lib/api/admin'
 import { formatApiError } from '../../../lib/api/errors'
+import type { AuthStatus } from '../../../lib/api/types'
 import { formatDateTime } from '../../../lib/format'
 import { StatusDot } from '../../ui/BrandMark'
 
@@ -327,13 +329,42 @@ export function AdminAuditSection({ logs }: { logs: AdminAuditItem[] }) {
 
 export function AdminSystemSection({
   system,
+  onReload,
   onNotify,
 }: {
   system: AdminSystemInfo
+  onReload: () => Promise<void>
   onNotify: (msg: string, isError?: boolean) => void
 }) {
   const [testTo, setTestTo] = useState(system.admin_notify_email || '')
   const [sending, setSending] = useState(false)
+  const [sysCfg, setSysCfg] = useState<AuthStatus>({
+    login_enabled: system.settings?.login_enabled ?? true,
+    register_enabled: system.settings?.register_enabled ?? true,
+    maintenance_mode: system.settings?.maintenance_mode ?? false,
+    maintenance_message:
+      system.settings?.maintenance_message ??
+      'Estamos realizando mejoras en la plataforma. Volvemos pronto.',
+  })
+  const [savingSys, setSavingSys] = useState(false)
+
+  useEffect(() => {
+    if (system.settings) setSysCfg(system.settings)
+  }, [system.settings])
+
+  const handleSaveSystemSettings = async (e: React.FormEvent) => {
+    e.preventDefault()
+    setSavingSys(true)
+    try {
+      await updateAdminSystemSettings(sysCfg)
+      onNotify('Ajustes de acceso y mantenimiento guardados.')
+      await onReload()
+    } catch (err) {
+      onNotify(formatApiError(err), true)
+    } finally {
+      setSavingSys(false)
+    }
+  }
 
   const handleTestMail = async (e: React.FormEvent) => {
     e.preventDefault()
@@ -351,6 +382,85 @@ export function AdminSystemSection({
 
   return (
     <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
+      <section className="lg:col-span-2 rounded-3xl border border-[#242933] bg-[#101215]/95 p-6 space-y-4">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h2 className="text-base font-extrabold">Control de acceso y mantenimiento</h2>
+            <p className="text-xs text-[#9097A6] mt-0.5">
+              Controla el inicio de sesión, el registro de nuevas cuentas y el modo mantenimiento (solo admins).
+            </p>
+          </div>
+          {sysCfg.maintenance_mode && (
+            <span className="rounded-full border border-[#FFB547]/45 bg-[#FFB547]/15 px-3 py-1 text-[11px] font-bold text-[#FFB547]">
+              Mantenimiento activo · Solo admins
+            </span>
+          )}
+        </div>
+
+        <form onSubmit={handleSaveSystemSettings} className="space-y-4">
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+            <button
+              type="button"
+              onClick={() => setSysCfg((p) => ({ ...p, login_enabled: !p.login_enabled }))}
+              className={`flex items-center justify-between rounded-2xl border px-4 py-3 text-xs font-bold cursor-pointer ${
+                sysCfg.login_enabled
+                  ? 'border-[#B6F23B]/45 bg-[#B6F23B]/10 text-[#B6F23B]'
+                  : 'border-[#FF6A55]/45 bg-[#FF6A55]/10 text-[#FF6A55]'
+              }`}
+            >
+              <span>Inicio de sesión</span>
+              <span>{sysCfg.login_enabled ? 'Activo' : 'Deshabilitado'}</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setSysCfg((p) => ({ ...p, register_enabled: !p.register_enabled }))}
+              className={`flex items-center justify-between rounded-2xl border px-4 py-3 text-xs font-bold cursor-pointer ${
+                sysCfg.register_enabled
+                  ? 'border-[#B6F23B]/45 bg-[#B6F23B]/10 text-[#B6F23B]'
+                  : 'border-[#FF6A55]/45 bg-[#FF6A55]/10 text-[#FF6A55]'
+              }`}
+            >
+              <span>Registro de cuentas</span>
+              <span>{sysCfg.register_enabled ? 'Activo' : 'Deshabilitado'}</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setSysCfg((p) => ({ ...p, maintenance_mode: !p.maintenance_mode }))}
+              className={`flex items-center justify-between rounded-2xl border px-4 py-3 text-xs font-bold cursor-pointer ${
+                sysCfg.maintenance_mode
+                  ? 'border-[#FFB547]/50 bg-[#FFB547]/15 text-[#FFB547]'
+                  : 'border-[#242933] bg-[#07080A] text-[#9097A6]'
+              }`}
+            >
+              <span>Modo mantenimiento</span>
+              <span>{sysCfg.maintenance_mode ? 'Activo' : 'Desactivado'}</span>
+            </button>
+          </div>
+
+          <div className="flex flex-col sm:flex-row gap-2.5">
+            <input
+              type="text"
+              required
+              minLength={4}
+              maxLength={280}
+              value={sysCfg.maintenance_message}
+              onChange={(e) => setSysCfg((p) => ({ ...p, maintenance_message: e.target.value }))}
+              placeholder="Mensaje mostrado durante el modo mantenimiento"
+              className="flex-1 rounded-xl border border-[#242933] bg-[#07080A] px-3.5 py-2 text-xs text-[#F4F6F8]"
+            />
+            <button
+              type="submit"
+              disabled={savingSys}
+              className="inline-flex items-center justify-center gap-1.5 rounded-xl bg-[#B6F23B] px-5 py-2 text-xs font-extrabold text-[#0B1203] disabled:opacity-50 cursor-pointer"
+            >
+              {savingSys && <Loader2 className="h-3.5 w-3.5 motion-safe:animate-spin" />}
+              Guardar ajustes
+            </button>
+          </div>
+        </form>
+      </section>
       <section className="rounded-3xl border border-[#242933] bg-[#101215]/95 p-6 space-y-4">
         <div className="flex items-center gap-2">
           <Mail className="h-4 w-4 text-[#8FD3FF]" />
