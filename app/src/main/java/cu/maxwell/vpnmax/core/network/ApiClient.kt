@@ -12,6 +12,7 @@ import java.util.concurrent.TimeUnit
 import okhttp3.CertificatePinner
 import okhttp3.Interceptor
 import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.MultipartBody
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
@@ -113,6 +114,70 @@ class ApiClient(private val tokenStore: TokenStore) {
         }.sortedBy { it.priceCup }
     }
 
+    /** GET /purchases/payment-options: cuentas BANDEC/BPA/Saldo y WhatsApp de admins. */
+    fun paymentOptions(): PaymentOptions {
+        val body = authed { token -> get("/purchases/payment-options", token) }
+            ?: return PaymentOptions(emptyList(), emptyList())
+        val o = JSONObject(body)
+        val accArr = o.optJSONArray("accounts") ?: JSONArray()
+        val accounts = (0 until accArr.length()).map { i ->
+            val a = accArr.getJSONObject(i)
+            PaymentAccount(
+                id = a.getInt("id"),
+                method = a.getString("method"),
+                label = a.getString("label"),
+                accountNumber = a.getString("account_number"),
+                holderName = textOrNull(a, "holder_name"),
+                instructions = textOrNull(a, "instructions"),
+            )
+        }
+        val waArr = o.optJSONArray("whatsapp_admins") ?: JSONArray()
+        val whatsapps = (0 until waArr.length()).map { i ->
+            val w = waArr.getJSONObject(i)
+            AdminWhatsapp(
+                id = w.getInt("id"),
+                name = w.getString("name"),
+                phone = w.getString("phone"),
+            )
+        }
+        return PaymentOptions(accounts = accounts, whatsappAdmins = whatsapps)
+    }
+
+    /** POST /purchases/web: envía solicitud con método, referencia y captura del SMS. */
+    fun requestPurchaseWithProof(
+        planId: Int,
+        paymentMethod: String,
+        paymentRef: String,
+        contact: String?,
+        proofBytes: ByteArray,
+        proofMime: String,
+        proofFilename: String,
+    ): Purchase {
+        val multipart = MultipartBody.Builder()
+            .setType(MultipartBody.FORM)
+            .addFormDataPart("plan_id", planId.toString())
+            .addFormDataPart("payment_method", paymentMethod)
+            .addFormDataPart("payment_ref", paymentRef.trim())
+            .apply {
+                if (!contact.isNullOrBlank()) addFormDataPart("contact", contact.trim())
+            }
+            .addFormDataPart(
+                "proof",
+                proofFilename,
+                proofBytes.toRequestBody(proofMime.toMediaType()),
+            )
+            .build()
+
+        val body = authed { token ->
+            Request.Builder()
+                .url(BuildConfig.API_BASE_URL + "/purchases/web")
+                .post(multipart)
+                .header("Authorization", "Bearer $token")
+                .build()
+        } ?: throw ApiException(0, "")
+        return parsePurchase(JSONObject(body))
+    }
+
     /** POST /purchases: pide un plan; un admin lo aprobará a mano. */
     fun requestPurchase(planId: Int, contact: String?): Purchase {
         val payload = JSONObject().put("plan_id", planId)
@@ -153,6 +218,8 @@ class ApiClient(private val tokenStore: TokenStore) {
         status = o.getString("status"),
         createdAt = textOrNull(o, "created_at"),
         adminNote = textOrNull(o, "admin_note"),
+        paymentMethod = textOrNull(o, "payment_method"),
+        paymentRef = textOrNull(o, "payment_ref"),
     )
 
     /** GET /me: correo, plan, consumo, vencimiento y dispositivos. */
@@ -346,6 +413,26 @@ data class Plan(
 )
 
 /** `status`: pending, approved, rejected o cancelled. */
+data class PaymentAccount(
+    val id: Int,
+    val method: String,
+    val label: String,
+    val accountNumber: String,
+    val holderName: String?,
+    val instructions: String?,
+)
+
+data class AdminWhatsapp(
+    val id: Int,
+    val name: String,
+    val phone: String,
+)
+
+data class PaymentOptions(
+    val accounts: List<PaymentAccount>,
+    val whatsappAdmins: List<AdminWhatsapp>,
+)
+
 data class Purchase(
     val id: Int,
     val planId: Int,
@@ -354,6 +441,8 @@ data class Purchase(
     val status: String,
     val createdAt: String?,
     val adminNote: String?,
+    val paymentMethod: String? = null,
+    val paymentRef: String? = null,
 )
 
 /**

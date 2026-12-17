@@ -71,6 +71,7 @@ import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
 import cu.maxwell.vpnmax.core.crypto.TokenStore
 import cu.maxwell.vpnmax.core.network.ApiClient
+import cu.maxwell.vpnmax.core.network.PaymentOptions
 import cu.maxwell.vpnmax.core.network.Purchase
 import cu.maxwell.vpnmax.core.network.UserMessages
 import cu.maxwell.vpnmax.core.util.Format
@@ -122,6 +123,39 @@ fun StatusScreen(api: ApiClient, tokenStore: TokenStore, onLogout: () -> Unit) {
     var plansUi by remember { mutableStateOf<PlansUi>(PlansUi.Loading) }
     var selectedPlan by remember { mutableStateOf<Int?>(null) }
     var contact by remember { mutableStateOf("") }
+    var paymentOptions by remember { mutableStateOf<PaymentOptions?>(null) }
+    var paymentMethod by remember { mutableStateOf("bandec") }
+    var paymentRef by remember { mutableStateOf("") }
+    var proofBytes by remember { mutableStateOf<ByteArray?>(null) }
+    var proofMime by remember { mutableStateOf("image/jpeg") }
+    var proofName by remember { mutableStateOf<String?>(null) }
+
+    val pickProofLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.GetContent(),
+    ) { uri ->
+        if (uri == null) return@rememberLauncherForActivityResult
+        try {
+            val mime = context.contentResolver.getType(uri) ?: "image/jpeg"
+            if (mime !in listOf("image/jpeg", "image/jpg", "image/png", "image/webp")) {
+                notice = Notice("Formato no válido. Usa JPG, PNG o WEBP.", Tone.Warn)
+                return@rememberLauncherForActivityResult
+            }
+            val bytes = context.contentResolver.openInputStream(uri)?.use { it.readBytes() }
+            if (bytes == null || bytes.isEmpty()) {
+                notice = Notice("No se pudo leer la imagen.", Tone.Warn)
+                return@rememberLauncherForActivityResult
+            }
+            if (bytes.size > 5 * 1024 * 1024) {
+                notice = Notice("La captura supera el límite de 5 MB.", Tone.Warn)
+                return@rememberLauncherForActivityResult
+            }
+            proofBytes = bytes
+            proofMime = if (mime == "image/jpg") "image/jpeg" else mime
+            proofName = uri.lastPathSegment?.substringAfterLast('/') ?: "captura.jpg"
+        } catch (_: Exception) {
+            notice = Notice("No se pudo abrir la imagen seleccionada.", Tone.Warn)
+        }
+    }
     var shopBusy by remember { mutableStateOf(false) }
     var lastPendingId by remember { mutableStateOf<Int?>(null) }
 
@@ -177,6 +211,14 @@ fun StatusScreen(api: ApiClient, tokenStore: TokenStore, onLogout: () -> Unit) {
         plansUi = PlansUi.Loading
         plansUi = try {
             val list = withContext(Dispatchers.IO) { api.plans() }
+            val opts = runCatching { withContext(Dispatchers.IO) { api.paymentOptions() } }.getOrNull()
+            if (opts != null) {
+                paymentOptions = opts
+                val firstMethod = opts.accounts.firstOrNull()?.method
+                if (firstMethod != null && opts.accounts.none { it.method == paymentMethod }) {
+                    paymentMethod = firstMethod
+                }
+            }
             if (selectedPlan?.let { sel -> list.none { it.id == sel } } == true) selectedPlan = null
             PlansUi.Ready(list)
         } catch (e: CancellationException) {
@@ -188,12 +230,34 @@ fun StatusScreen(api: ApiClient, tokenStore: TokenStore, onLogout: () -> Unit) {
 
     fun requestPlan() {
         val id = selectedPlan ?: return
+        val bytes = proofBytes
+        if (paymentRef.trim().length < 3) {
+            notice = Notice("Escribe la referencia o número emisor.", Tone.Warn)
+            return
+        }
+        if (bytes == null) {
+            notice = Notice("Adjunta la captura del SMS de confirmación.", Tone.Warn)
+            return
+        }
         if (shopBusy) return
         shopBusy = true
         scope.launch {
             try {
-                withContext(Dispatchers.IO) { api.requestPurchase(id, contact) }
-                notice = Notice("Solicitud enviada. Revisa tu correo.", Tone.Ok)
+                withContext(Dispatchers.IO) {
+                    api.requestPurchaseWithProof(
+                        planId = id,
+                        paymentMethod = paymentMethod,
+                        paymentRef = paymentRef,
+                        contact = contact,
+                        proofBytes = bytes,
+                        proofMime = proofMime,
+                        proofFilename = proofName ?: "captura.jpg",
+                    )
+                }
+                paymentRef = ""
+                proofBytes = null
+                proofName = null
+                notice = Notice("Solicitud y captura enviadas.", Tone.Ok)
                 loadAccount()
             } catch (e: CancellationException) {
                 throw e
@@ -570,6 +634,7 @@ fun StatusScreen(api: ApiClient, tokenStore: TokenStore, onLogout: () -> Unit) {
                         PendingPanel(
                             purchase = pending,
                             email = ready0.email,
+                            whatsappAdmins = paymentOptions?.whatsappAdmins.orEmpty(),
                             sentAgoSeconds = secondsSince(pending.createdAt, serverNow),
                             busy = shopBusy,
                             onRefresh = { scope.launch { loadAccount() } },
@@ -582,8 +647,17 @@ fun StatusScreen(api: ApiClient, tokenStore: TokenStore, onLogout: () -> Unit) {
                             renewing = ready0.hasPlan,
                             selectedId = selectedPlan,
                             onSelect = { selectedPlan = it },
+                            paymentOptions = paymentOptions,
+                            paymentMethod = paymentMethod,
+                            onPaymentMethod = { paymentMethod = it },
+                            paymentRef = paymentRef,
+                            onPaymentRef = { paymentRef = it },
+                            proofName = proofName,
+                            hasProof = proofBytes != null,
+                            onPickProof = { pickProofLauncher.launch("image/*") },
                             contact = contact,
                             onContact = { contact = it },
+                            email = ready0.email,
                             busy = shopBusy,
                             onRequest = { requestPlan() },
                             onRetry = { scope.launch { loadPlans() } },
