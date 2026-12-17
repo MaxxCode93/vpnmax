@@ -666,7 +666,7 @@ def test_mail(payload: TestMailIn, admin: User = Depends(require_admin)):
     if not mailer.enabled():
         raise HTTPException(status_code=400, detail="El correo no está configurado (falta SMTP_HOST en .env)")
     to = payload.to.strip()
-    mailer.send(to, "Prueba de correo · vpnmax.com", "Si lees esto, el correo saliente funciona.\n", wait=True)
+    mailer.send(to, "Prueba de correo · https://vpnmax.rhasoft.tech/", "Si lees esto, el correo saliente funciona.\n", wait=True)
     return {"ok": True, "to": to}
 
 

@@ -1,4 +1,4 @@
-export const PUBLIC_SERVER_NAME = 'vpnmax.com'
+export const PUBLIC_SERVER_NAME = 'vpnmax.rhasoft.tech'
 
 const IPV4_REGEX = /\b(?:\d{1,3}\.){3}\d{1,3}\b(?::\d{1,5})?/g
 const PORT_NOTE_REGEX = /\s*\((?:port|puerto)\s+\d+\)/gi

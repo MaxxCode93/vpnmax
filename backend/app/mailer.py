@@ -22,7 +22,7 @@ from .db import SessionLocal
 from .models import EmailTemplate
 
 log = logging.getLogger("vpnmax.mail")
-BRAND = "vpnmax.com"
+BRAND = "https://vpnmax.rhasoft.tech/"
 
 DEFAULT_TEMPLATES: dict[str, dict] = {
     "purchase_received": {
