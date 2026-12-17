@@ -73,6 +73,34 @@ export function SiteFooter({
     }
   }, [])
 
+  if (!onOpenAuth) {
+    return (
+      <footer className="mt-auto shrink-0 border-t border-[#1A1E26] bg-[#07080A]/95">
+        <div className="mx-auto flex w-full max-w-6xl flex-wrap items-center justify-between gap-3 px-4 py-2.5 text-[11px] text-[#9097A6] sm:px-7">
+          <div className="flex flex-wrap items-center gap-3">
+            <span className="inline-flex items-center gap-1.5 font-mono">
+              <StatusDot tone={SERVICE_TONE[service]} live={service === 'ok'} />
+              {SERVICE_TEXT[service]}
+            </span>
+            <span className="text-[#242933]">·</span>
+            <span className="font-mono text-[#5D6575]">{PUBLIC_SERVER_NAME}</span>
+          </div>
+          <div className="flex flex-wrap items-center gap-4">
+            <FooterLink onClick={() => onOpenLegal('privacy')}>Privacidad</FooterLink>
+            <FooterLink onClick={() => onOpenLegal('terms')}>Términos</FooterLink>
+            <FooterLink onClick={onOpenAbout}>Acerca de</FooterLink>
+            <a
+              href={`mailto:${SUPPORT_EMAIL}`}
+              className="font-mono text-[#8FD3FF] hover:text-[#B6F23B] transition-colors"
+            >
+              {SUPPORT_EMAIL}
+            </a>
+          </div>
+        </div>
+      </footer>
+    )
+  }
+
   return (
     <footer className="mt-auto shrink-0 border-t border-[#1A1E26] bg-[#07080A]/95">
       <div className="mx-auto grid w-full max-w-6xl grid-cols-2 gap-x-6 gap-y-4 px-4 py-4 text-xs sm:px-7 md:grid-cols-12 [@media(max-height:820px)]:py-3">

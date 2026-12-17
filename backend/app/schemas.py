@@ -55,6 +55,8 @@ class Me(BaseModel):
     # distinguir "se venció" de "nunca tuvo plan" (la app lo ignora; la web lo muestra).
     expired_plan: str | None = None
     expired_at: str | None = None
+    created_at: str | None = None
+    last_login: str | None = None
 
 
 class PlanOut(BaseModel):
@@ -78,3 +80,15 @@ class UsageDayOut(BaseModel):
 
     day: str  # YYYY-MM-DD
     bytes: int
+
+
+class PasswordChangeRequestOut(BaseModel):
+    sent: bool
+    email: str
+    expires_in_minutes: int
+
+
+class PasswordChangeConfirmIn(BaseModel):
+    current_password: str = Field(min_length=1, max_length=128)
+    code: str = Field(min_length=4, max_length=12)
+    new_password: str = Field(min_length=8, max_length=128)

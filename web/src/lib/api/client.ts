@@ -3,8 +3,9 @@ import type {
   Credentials,
   DeviceOut,
   HealthProbeResult,
-  Ikev2Config,
   Me,
+  PasswordChangeConfirmIn,
+  PasswordChangeRequestOut,
   PlanOut,
   ProtocolOption,
   PurchaseIn,
@@ -294,23 +295,23 @@ export function fetchProtocols(): Promise<ProtocolOption[]> {
   return apiJson<ProtocolOption[]>('/connection/protocols', { method: 'GET' })
 }
 
-export function fetchTunnelConf(
-  protocol: 'amneziawg' | 'wireguard',
-  device: string,
-): Promise<string> {
-  const safeDevice = encodeURIComponent(device.trim() || 'web')
-  return apiText(`/connection/${protocol}?device=${safeDevice}`)
-}
-
-export function fetchIkev2Config(device: string): Promise<Ikev2Config> {
-  const safeDevice = encodeURIComponent(device.trim() || 'web')
-  return apiJson<Ikev2Config>(`/connection/ikev2?device=${safeDevice}`, { method: 'GET' })
-}
-
 export function revokeDevice(device: string): Promise<{ device: string; revoked: boolean }> {
   const safeDevice = encodeURIComponent(device)
   return apiJson<{ device: string; revoked: boolean }>(
     `/connection/revoke?device=${safeDevice}`,
     { method: 'POST' },
   )
+}
+
+export function requestPasswordChangeCode(): Promise<PasswordChangeRequestOut> {
+  return apiJson<PasswordChangeRequestOut>('/me/password/request-code', {
+    method: 'POST',
+  })
+}
+
+export function confirmPasswordChange(payload: PasswordChangeConfirmIn): Promise<{ ok: boolean }> {
+  return apiJson<{ ok: boolean }>('/me/password/confirm', {
+    method: 'POST',
+    body: JSON.stringify(payload),
+  })
 }

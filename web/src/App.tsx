@@ -2,7 +2,6 @@ import {
   Activity,
   CreditCard,
   LogOut,
-  QrCode,
   RefreshCw,
   ShieldCheck,
   User,
@@ -10,12 +9,10 @@ import {
 import { useCallback, useEffect, useState } from 'react'
 import { AboutModal } from './components/ui/AboutModal'
 import { LogoM, StatusDot } from './components/ui/BrandMark'
-import { useHealthSonar } from './components/ui/LatencySonar'
 import { LegalModal, type LegalDocType } from './components/ui/LegalModal'
 import { SiteFooter } from './components/ui/SiteFooter'
 import { AdminView } from './components/views/AdminView'
 import { AuthModal } from './components/views/AuthModal'
-import { ConectarView } from './components/views/ConectarView'
 import { CuentaView } from './components/views/CuentaView'
 import { type DashboardTab, EstadoView } from './components/views/EstadoView'
 import { LandingView } from './components/views/LandingView'
@@ -37,7 +34,6 @@ import type { DeviceOut, Me, PlanOut, PurchaseOut, UsageDayOut } from './lib/api
 const BASE_TABS: Array<{ id: DashboardTab; label: string; Icon: typeof Activity }> = [
   { id: 'estado', label: 'Estado', Icon: Activity },
   { id: 'planes', label: 'Planes', Icon: CreditCard },
-  { id: 'conectar', label: 'Conectar', Icon: QrCode },
   { id: 'cuenta', label: 'Cuenta', Icon: User },
 ]
 
@@ -70,8 +66,6 @@ function AuthenticatedWorkspace({
   const [purchasesLoading, setPurchasesLoading] = useState(true)
   const [refreshing, setRefreshing] = useState(false)
 
-  const sonar = useHealthSonar(5000)
-
   const loadAccountData = useCallback(async () => {
     setRefreshing(true)
     setMeError(null)
@@ -94,16 +88,6 @@ function AuthenticatedWorkspace({
       setDevicesLoading(false)
       setPurchasesLoading(false)
       setRefreshing(false)
-    }
-  }, [])
-
-  const refreshDevicesOnly = useCallback(async () => {
-    try {
-      const [meRes, devRes] = await Promise.all([fetchMe(), fetchDevices()])
-      setMe(meRes)
-      setDevices(devRes)
-    } catch {
-      // Handled silently if view refreshes next
     }
   }, [])
 
@@ -130,7 +114,7 @@ function AuthenticatedWorkspace({
       }}
     >
       {/* Desktop & Mobile Top Header */}
-      <header className="sticky top-0 z-30 flex items-center justify-between gap-4 border-b border-[#1A1E26] bg-[#07080A]/90 px-4 py-3 sm:px-7 backdrop-blur-md">
+      <header className="sticky top-0 z-30 flex items-center justify-between gap-4 border-b border-[#1A1E26] bg-[#07080A]/90 px-4 py-2.5 sm:px-7 backdrop-blur-md">
         <button
           type="button"
           onClick={onOpenAbout}
@@ -210,7 +194,7 @@ function AuthenticatedWorkspace({
       </header>
 
       {/* Main Container */}
-      <main className="flex-1 mx-auto w-full max-w-6xl px-4 py-5 sm:px-7 md:pb-8">
+      <main className="flex-1 mx-auto w-full max-w-6xl px-4 py-3.5 sm:px-7 md:py-4">
         {meLoading ? (
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
             <div className="lg:col-span-5 h-96 animate-pulse rounded-3xl border border-[#242933] bg-[#101215]" />
@@ -252,7 +236,6 @@ function AuthenticatedWorkspace({
                 usage={usage}
                 usageLoading={usageLoading}
                 devices={devices}
-                sonar={sonar}
                 onNavigate={setTab}
               />
             )}
@@ -270,20 +253,12 @@ function AuthenticatedWorkspace({
               />
             )}
 
-            {tab === 'conectar' && (
-              <ConectarView
-                me={me}
-                devices={devices}
-                onNavigate={setTab}
-                onRefreshDevices={refreshDevicesOnly}
-              />
-            )}
-
             {tab === 'cuenta' && (
               <CuentaView
                 me={me}
                 devices={devices}
                 devicesLoading={devicesLoading}
+                purchases={purchases}
                 onRefreshAll={loadAccountData}
                 onLogout={handleLogout}
                 onOpenAbout={onOpenAbout}
@@ -307,7 +282,7 @@ function AuthenticatedWorkspace({
       <nav
         aria-label="Navegación principal"
         className={`fixed bottom-0 inset-x-0 z-30 grid border-t border-[#1A1E26] bg-[#07080A]/95 backdrop-blur-md md:hidden ${
-          visibleTabs.length === 5 ? 'grid-cols-5' : 'grid-cols-4'
+          visibleTabs.length === 4 ? 'grid-cols-4' : 'grid-cols-3'
         }`}
       >
         {visibleTabs.map(({ id, label, Icon }) => {

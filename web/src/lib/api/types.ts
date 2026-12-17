@@ -55,6 +55,8 @@ export interface Me {
   days_left?: number | null
   expired_plan?: string | null
   expired_at?: string | null
+  created_at?: string | null
+  last_login?: string | null
 }
 
 export interface UsageDayOut {
@@ -78,17 +80,21 @@ export interface ProtocolOption {
   name: string
 }
 
-export interface Ikev2Config {
-  server: string
-  identity: string
-  username: string
-  password: string
-  ca_pem: string
-}
-
 export interface HealthProbeResult {
   ok: boolean
   latencyMs: number | null
   timestamp: number
   error?: string
+}
+
+export interface PasswordChangeRequestOut {
+  sent: boolean
+  email: string
+  expires_in_minutes: number
+}
+
+export interface PasswordChangeConfirmIn {
+  current_password: string
+  code: string
+  new_password: string
 }

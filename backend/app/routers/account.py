@@ -1,15 +1,19 @@
 from datetime import datetime, timedelta
+import hashlib
+import hmac
+import secrets
 
 from fastapi import APIRouter, Depends, HTTPException
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
+from .. import mailer
 from ..db import get_db
-from ..models import Device, Plan, PurchaseRequest, Subscription, UsageDaily, User
+from ..models import AuditLog, Device, PasswordChangeCode, Plan, PurchaseRequest, Subscription, UsageDaily, User
 from ..purchases import pending_for
-from ..schemas import Me, PlanOut, PurchaseOut, UsageDayOut
-from ..security import decode_token
+from ..schemas import Me, PasswordChangeConfirmIn, PasswordChangeRequestOut, PlanOut, PurchaseOut, UsageDayOut
+from ..security import decode_token, hash_password, verify_password
 from ..subscriptions import active_subscription, summary
 
 router = APIRouter(tags=["account"])
@@ -110,6 +114,8 @@ def me(user: User = Depends(current_user), db: Session = Depends(get_db)):
         days_left=days_left,
         expired_plan=expired_plan,
         expired_at=expired_at,
+        created_at=user.created_at.isoformat() + "Z" if user.created_at else None,
+        last_login=user.last_login.isoformat() + "Z" if user.last_login else None,
     )
 
 
@@ -152,3 +158,122 @@ def plans(db: Session = Depends(get_db)):
         )
         for p in rows
     ]
+
+
+def _hash_otp(code: str) -> str:
+    return hashlib.sha256(code.strip().encode("utf-8")).hexdigest()
+
+
+@router.post("/me/password/request-code", response_model=PasswordChangeRequestOut)
+def request_password_change_code(
+    user: User = Depends(current_user),
+    db: Session = Depends(get_db),
+):
+    if not mailer.enabled():
+        raise HTTPException(
+            status_code=503,
+            detail="El servicio de correo no está configurado en el servidor",
+        )
+
+    now = datetime.utcnow()
+    recent = db.scalar(
+        select(PasswordChangeCode)
+        .where(
+            PasswordChangeCode.user_id == user.id,
+            PasswordChangeCode.created_at > now - timedelta(seconds=60),
+        )
+        .order_by(PasswordChangeCode.id.desc())
+    )
+    if recent is not None:
+        raise HTTPException(
+            status_code=429,
+            detail="Espera unos segundos antes de solicitar otro código",
+        )
+
+    # Invalida códigos previos sin usar del mismo usuario
+    prev_rows = db.scalars(
+        select(PasswordChangeCode).where(
+            PasswordChangeCode.user_id == user.id,
+            PasswordChangeCode.used_at.is_(None),
+        )
+    ).all()
+    for row in prev_rows:
+        row.used_at = now
+
+    code = f"{secrets.randbelow(1_000_000):06d}"
+    expires_minutes = 15
+    db.add(
+        PasswordChangeCode(
+            user_id=user.id,
+            code_hash=_hash_otp(code),
+            expires_at=now + timedelta(minutes=expires_minutes),
+        )
+    )
+    db.commit()
+
+    mailer.password_change_code(user.email, code, expires_minutes=expires_minutes)
+    return PasswordChangeRequestOut(
+        sent=True,
+        email=user.email,
+        expires_in_minutes=expires_minutes,
+    )
+
+
+@router.post("/me/password/confirm")
+def confirm_password_change(
+    body: PasswordChangeConfirmIn,
+    user: User = Depends(current_user),
+    db: Session = Depends(get_db),
+):
+    if not verify_password(body.current_password, user.password_hash):
+        raise HTTPException(status_code=400, detail="La contraseña actual es incorrecta")
+
+    if body.new_password == body.current_password:
+        raise HTTPException(
+            status_code=400,
+            detail="La nueva contraseña debe ser distinta a la actual",
+        )
+
+    now = datetime.utcnow()
+    row = db.scalar(
+        select(PasswordChangeCode)
+        .where(
+            PasswordChangeCode.user_id == user.id,
+            PasswordChangeCode.used_at.is_(None),
+            PasswordChangeCode.expires_at > now,
+        )
+        .order_by(PasswordChangeCode.id.desc())
+    )
+    if row is None:
+        raise HTTPException(
+            status_code=400,
+            detail="No hay un código vigente; solicita uno nuevo",
+        )
+
+    if row.attempts >= 5:
+        row.used_at = now
+        db.commit()
+        raise HTTPException(
+            status_code=429,
+            detail="Demasiados intentos fallidos; solicita un nuevo código",
+        )
+
+    if not hmac.compare_digest(row.code_hash, _hash_otp(body.code)):
+        row.attempts += 1
+        db.commit()
+        raise HTTPException(status_code=400, detail="Código de verificación incorrecto")
+
+    row.used_at = now
+    user.password_hash = hash_password(body.new_password)
+    db.add(
+        AuditLog(
+            actor=user.email,
+            action="password_change",
+            target=user.email,
+            detail="Cambio de contraseña verificado por correo",
+        )
+    )
+    db.commit()
+
+    mailer.password_changed_notice(user.email)
+    return {"ok": True}
