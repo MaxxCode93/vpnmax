@@ -117,7 +117,7 @@ class ApiClient(private val tokenStore: TokenStore) {
     /** GET /purchases/payment-options: cuentas BANDEC/BPA/Saldo y WhatsApp de admins. */
     fun paymentOptions(): PaymentOptions {
         val body = authed { token -> get("/purchases/payment-options", token) }
-            ?: return PaymentOptions(emptyList(), emptyList())
+            ?: return PaymentOptions(accounts = emptyList(), whatsappAdmins = emptyList())
         val o = JSONObject(body)
         val accArr = o.optJSONArray("accounts") ?: JSONArray()
         val accounts = (0 until accArr.length()).map { i ->

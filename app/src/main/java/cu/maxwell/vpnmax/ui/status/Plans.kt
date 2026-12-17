@@ -228,7 +228,7 @@ fun PlansPanel(
                     ) {
                         Text(
                             text = title,
-                            color = if (active) VpnMaxColors.Bg else VpnMaxColors.Muted,
+                            color = if (active) VpnMaxColors.OnSignal else VpnMaxColors.Muted,
                             fontSize = 12.sp,
                             fontWeight = FontWeight.Bold,
                         )
@@ -339,9 +339,11 @@ fun PlansPanel(
                                     )
                                 }
                             }
-                            TextAction("COPIAR", VpnMaxColors.Ice) {
-                                clipboard.setText(AnnotatedString(acc.accountNumber))
-                            }
+                            TextAction(
+                                text = "COPIAR",
+                                color = VpnMaxColors.Ice,
+                                onClick = { clipboard.setText(AnnotatedString(acc.accountNumber)) },
+                            )
                         }
                     }
                 }
