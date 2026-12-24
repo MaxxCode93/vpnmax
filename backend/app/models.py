@@ -222,4 +222,12 @@ class SystemSettings(Base):
         String(280),
         default="Estamos realizando mejoras en la plataforma. Volvemos pronto.",
     )
+    latest_version_code: Mapped[int] = mapped_column(Integer, default=1)
+    latest_version_name: Mapped[str] = mapped_column(String(32), default="0.1.0")
+    min_supported_version_code: Mapped[int] = mapped_column(Integer, default=1)
+    apk_download_url: Mapped[str] = mapped_column(
+        String(500),
+        default="https://github.com/MaxxCode93/vpnmax/releases/latest/download/vpnmax-release.apk",
+    )
+    release_notes: Mapped[str] = mapped_column(String(500), default="")
     updated_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)

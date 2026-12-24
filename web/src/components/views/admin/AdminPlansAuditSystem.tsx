@@ -347,6 +347,13 @@ export function AdminSystemSection({
     maintenance_message:
       system.settings?.maintenance_message ??
       'Estamos realizando mejoras en la plataforma. Volvemos pronto.',
+    latest_version_code: system.settings?.latest_version_code ?? 1,
+    latest_version_name: system.settings?.latest_version_name ?? '0.1.0',
+    min_supported_version_code: system.settings?.min_supported_version_code ?? 1,
+    apk_download_url:
+      system.settings?.apk_download_url ??
+      'https://github.com/MaxxCode93/vpnmax/releases/latest/download/vpnmax-release.apk',
+    release_notes: system.settings?.release_notes ?? '',
   })
   const [savingSys, setSavingSys] = useState(false)
 
@@ -465,6 +472,75 @@ export function AdminSystemSection({
               <span>CAPTCHA en Registro</span>
               <span>{(sysCfg.turnstile_register_enabled ?? true) ? 'Activo' : 'Deshabilitado'}</span>
             </button>
+          </div>
+
+          <div className="rounded-2xl border border-[#242933] bg-[#07080A]/70 p-4 space-y-3">
+            <div>
+              <h3 className="text-xs font-extrabold text-[#8FD3FF]">Actualizaciones de la App Android (APK)</h3>
+              <p className="text-[11px] text-[#9097A6] mt-0.5">
+                La app consulta <code>GET /app/version</code> al abrir. Si <code>latest_version_code</code> supera su versión, muestra aviso de descarga.
+              </p>
+            </div>
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+              <label className="space-y-1">
+                <span className="text-[11px] text-[#9097A6]">Último versionCode</span>
+                <input
+                  type="number"
+                  min={1}
+                  required
+                  value={sysCfg.latest_version_code ?? 1}
+                  onChange={(e) => setSysCfg((p) => ({ ...p, latest_version_code: Math.max(1, Number(e.target.value) || 1) }))}
+                  className="w-full rounded-xl border border-[#242933] bg-[#07080A] px-3 py-2 text-xs font-mono text-[#F4F6F8]"
+                />
+              </label>
+              <label className="space-y-1">
+                <span className="text-[11px] text-[#9097A6]">Nombre versión (ej. 0.2.0)</span>
+                <input
+                  type="text"
+                  required
+                  maxLength={32}
+                  value={sysCfg.latest_version_name ?? '0.1.0'}
+                  onChange={(e) => setSysCfg((p) => ({ ...p, latest_version_name: e.target.value }))}
+                  className="w-full rounded-xl border border-[#242933] bg-[#07080A] px-3 py-2 text-xs font-mono text-[#F4F6F8]"
+                />
+              </label>
+              <label className="space-y-1">
+                <span className="text-[11px] text-[#9097A6]">Mínimo obligatorio</span>
+                <input
+                  type="number"
+                  min={1}
+                  required
+                  value={sysCfg.min_supported_version_code ?? 1}
+                  onChange={(e) => setSysCfg((p) => ({ ...p, min_supported_version_code: Math.max(1, Number(e.target.value) || 1) }))}
+                  className="w-full rounded-xl border border-[#242933] bg-[#07080A] px-3 py-2 text-xs font-mono text-[#F4F6F8]"
+                />
+              </label>
+            </div>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+              <label className="space-y-1">
+                <span className="text-[11px] text-[#9097A6]">URL directa del APK</span>
+                <input
+                  type="url"
+                  required
+                  maxLength={500}
+                  value={sysCfg.apk_download_url ?? ''}
+                  onChange={(e) => setSysCfg((p) => ({ ...p, apk_download_url: e.target.value }))}
+                  placeholder="https://github.com/MaxxCode93/vpnmax/releases/latest/download/vpnmax-release.apk"
+                  className="w-full rounded-xl border border-[#242933] bg-[#07080A] px-3 py-2 text-xs font-mono text-[#F4F6F8]"
+                />
+              </label>
+              <label className="space-y-1">
+                <span className="text-[11px] text-[#9097A6]">Notas de la versión (opcional)</span>
+                <input
+                  type="text"
+                  maxLength={500}
+                  value={sysCfg.release_notes ?? ''}
+                  onChange={(e) => setSysCfg((p) => ({ ...p, release_notes: e.target.value }))}
+                  placeholder="Nuevo icono, mejoras de conexión..."
+                  className="w-full rounded-xl border border-[#242933] bg-[#07080A] px-3 py-2 text-xs text-[#F4F6F8]"
+                />
+              </label>
+            </div>
           </div>
 
           <div className="flex flex-col sm:flex-row gap-2.5">

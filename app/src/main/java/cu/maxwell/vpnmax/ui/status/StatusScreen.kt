@@ -2,6 +2,7 @@ package cu.maxwell.vpnmax.ui.status
 
 import android.app.Activity
 import android.content.Intent
+import android.net.Uri
 import android.net.VpnService
 import android.Manifest
 import android.content.pm.PackageManager
@@ -44,7 +45,12 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -69,8 +75,10 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
+import cu.maxwell.vpnmax.BuildConfig
 import cu.maxwell.vpnmax.core.crypto.TokenStore
 import cu.maxwell.vpnmax.core.network.ApiClient
+import cu.maxwell.vpnmax.core.network.AppVersionInfo
 import cu.maxwell.vpnmax.core.network.PaymentOptions
 import cu.maxwell.vpnmax.core.network.Purchase
 import cu.maxwell.vpnmax.core.network.UserMessages
@@ -117,6 +125,8 @@ fun StatusScreen(api: ApiClient, tokenStore: TokenStore, onLogout: () -> Unit) {
     var showAbout by remember { mutableStateOf(false) }
     var showAccount by remember { mutableStateOf(false) }
     var confirmLogout by remember { mutableStateOf(false) }
+    var updateInfo by remember { mutableStateOf<AppVersionInfo?>(null) }
+    var dismissUpdateBanner by remember { mutableStateOf(false) }
 
     // Compra de planes.
     var showPlans by remember { mutableStateOf(false) }
@@ -562,6 +572,13 @@ fun StatusScreen(api: ApiClient, tokenStore: TokenStore, onLogout: () -> Unit) {
         }
     }
 
+    LaunchedEffect(Unit) {
+        val info = runCatching { withContext(Dispatchers.IO) { api.fetchAppVersion() } }.getOrNull()
+        if (info != null && info.latestVersionCode > BuildConfig.VERSION_CODE && info.apkDownloadUrl.isNotBlank()) {
+            updateInfo = info
+        }
+    }
+
     BackHandler(enabled = showAbout || showAccount || showPlans) {
         if (showAbout) {
             showAbout = false
@@ -619,6 +636,86 @@ fun StatusScreen(api: ApiClient, tokenStore: TokenStore, onLogout: () -> Unit) {
                 onAbout = { showAbout = true },
                 onAccount = { showAccount = true },
             )
+            val pendingUpdate = updateInfo
+            val mandatoryUpdate = pendingUpdate != null && BuildConfig.VERSION_CODE < pendingUpdate.minSupportedVersionCode
+            if (pendingUpdate != null && !mandatoryUpdate && !dismissUpdateBanner) {
+                Spacer(Modifier.height(8.dp))
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(14.dp))
+                        .background(VpnMaxColors.PanelHi)
+                        .border(1.dp, VpnMaxColors.Ice.copy(alpha = 0.45f), RoundedCornerShape(14.dp))
+                        .padding(horizontal = 12.dp, vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = "Nueva versión ${pendingUpdate.latestVersionName} disponible",
+                            color = VpnMaxColors.Ice,
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.Bold,
+                        )
+                        if (pendingUpdate.releaseNotes.isNotBlank()) {
+                            Text(
+                                text = pendingUpdate.releaseNotes,
+                                color = VpnMaxColors.Muted,
+                                fontSize = 11.sp,
+                                maxLines = 2,
+                            )
+                        }
+                    }
+                    TextButton(
+                        onClick = {
+                            runCatching {
+                                context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(pendingUpdate.apkDownloadUrl)))
+                            }
+                        },
+                    ) {
+                        Text("Actualizar", color = VpnMaxColors.Signal, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                    }
+                    Text(
+                        text = "✕",
+                        color = VpnMaxColors.Muted,
+                        fontSize = 13.sp,
+                        modifier = Modifier
+                            .clickable { dismissUpdateBanner = true }
+                            .padding(4.dp),
+                    )
+                }
+            }
+            if (pendingUpdate != null && mandatoryUpdate) {
+                AlertDialog(
+                    onDismissRequest = {},
+                    containerColor = VpnMaxColors.Panel,
+                    titleContentColor = VpnMaxColors.Text,
+                    textContentColor = VpnMaxColors.Muted,
+                    title = { Text("Actualización requerida (${pendingUpdate.latestVersionName})", fontWeight = FontWeight.Bold) },
+                    text = {
+                        Text(
+                            pendingUpdate.releaseNotes.ifBlank {
+                                "Tu versión actual de VPN Max ya no es compatible. Descarga e instala el nuevo APK para continuar."
+                            },
+                        )
+                    },
+                    confirmButton = {
+                        Button(
+                            onClick = {
+                                runCatching {
+                                    context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(pendingUpdate.apkDownloadUrl)))
+                                }
+                            },
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = VpnMaxColors.Signal,
+                                contentColor = VpnMaxColors.OnSignal,
+                            ),
+                        ) {
+                            Text("Descargar APK", fontWeight = FontWeight.Bold)
+                        }
+                    },
+                )
+            }
             Spacer(Modifier.height(8.dp))
 
             // El orden importa: `ready0 != null` primero permite el smart cast y

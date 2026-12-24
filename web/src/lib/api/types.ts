@@ -136,4 +136,9 @@ export interface AuthStatus {
   turnstile_site_key?: string | null
   turnstile_login_enabled?: boolean
   turnstile_register_enabled?: boolean
+  latest_version_code?: number
+  latest_version_name?: string
+  min_supported_version_code?: number
+  apk_download_url?: string
+  release_notes?: string
 }

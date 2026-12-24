@@ -649,6 +649,15 @@ class SystemSettingsIn(BaseModel):
     turnstile_login_enabled: bool = True
     turnstile_register_enabled: bool = True
     maintenance_message: str = Field(min_length=4, max_length=280)
+    latest_version_code: int = Field(default=1, ge=1)
+    latest_version_name: str = Field(default="0.1.0", min_length=1, max_length=32)
+    min_supported_version_code: int = Field(default=1, ge=1)
+    apk_download_url: str = Field(
+        default="https://github.com/MaxxCode93/vpnmax/releases/latest/download/vpnmax-release.apk",
+        min_length=8,
+        max_length=500,
+    )
+    release_notes: str = Field(default="", max_length=500)
 
 
 def _get_system_settings(db: Session) -> SystemSettings:
@@ -679,6 +688,11 @@ def system(admin: User = Depends(require_admin), db: Session = Depends(get_db)):
             "maintenance_message": sys_cfg.maintenance_message,
             "turnstile_login_enabled": bool(sys_cfg.turnstile_login_enabled),
             "turnstile_register_enabled": bool(sys_cfg.turnstile_register_enabled),
+            "latest_version_code": int(sys_cfg.latest_version_code or 1),
+            "latest_version_name": sys_cfg.latest_version_name or "0.1.0",
+            "min_supported_version_code": int(sys_cfg.min_supported_version_code or 1),
+            "apk_download_url": sys_cfg.apk_download_url or "https://github.com/MaxxCode93/vpnmax/releases/latest/download/vpnmax-release.apk",
+            "release_notes": sys_cfg.release_notes or "",
         },
         "mail_enabled": mailer.enabled(),
         "smtp_port": cfg.smtp_port,
@@ -1044,6 +1058,11 @@ def update_system_settings(
     sys_cfg.turnstile_login_enabled = payload.turnstile_login_enabled
     sys_cfg.turnstile_register_enabled = payload.turnstile_register_enabled
     sys_cfg.maintenance_message = payload.maintenance_message.strip()
+    sys_cfg.latest_version_code = payload.latest_version_code
+    sys_cfg.latest_version_name = payload.latest_version_name.strip()
+    sys_cfg.min_supported_version_code = min(payload.min_supported_version_code, payload.latest_version_code)
+    sys_cfg.apk_download_url = payload.apk_download_url.strip()
+    sys_cfg.release_notes = payload.release_notes.strip()
     sys_cfg.updated_at = datetime.utcnow()
     log_action(
         db,

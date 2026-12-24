@@ -261,6 +261,23 @@ class ApiClient(private val tokenStore: TokenStore) {
         return List(array.length()) { array.getJSONObject(it).getString("id") }
     }
 
+    /** GET /app/version: última versión disponible del APK y si es obligatoria. */
+    fun fetchAppVersion(): AppVersionInfo? {
+        val request = Request.Builder()
+            .url(BuildConfig.API_BASE_URL + "/app/version")
+            .get()
+            .build()
+        val body = readBody(call(request)) ?: return null
+        val obj = JSONObject(body)
+        return AppVersionInfo(
+            latestVersionCode = obj.optInt("latest_version_code", 1),
+            latestVersionName = obj.optString("latest_version_name", "0.1.0"),
+            minSupportedVersionCode = obj.optInt("min_supported_version_code", 1),
+            apkDownloadUrl = obj.optString("apk_download_url", ""),
+            releaseNotes = obj.optString("release_notes", ""),
+        )
+    }
+
     fun accessToken(): String? = tokenStore.access()
 
     // ------------------------------------------------------------ sesión
@@ -390,6 +407,14 @@ class ApiClient(private val tokenStore: TokenStore) {
         const val PROACTIVE_RENEW_SECONDS = 120L
     }
 }
+
+data class AppVersionInfo(
+    val latestVersionCode: Int,
+    val latestVersionName: String,
+    val minSupportedVersionCode: Int,
+    val apkDownloadUrl: String,
+    val releaseNotes: String,
+)
 
 data class Session(val access: String, val refresh: String)
 
