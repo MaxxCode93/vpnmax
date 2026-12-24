@@ -584,26 +584,105 @@ fun SignalButton(
     }
 }
 
-/** Monograma "M" de la marca: cuadrado de señal con la M en negativo. */
+/** Icono oficial "Escudo Dúo" de la marca: usado en la app y en el lanzador. */
 @Composable
 fun LogoMark(modifier: Modifier = Modifier, markSize: Dp = 30.dp) {
     Canvas(modifier.size(markSize)) {
         val s = size.minDimension
+        val r = CornerRadius(s * 0.233f)
+
+        // Fondo grafito/tinta con borde sutil
+        drawRoundRect(
+            brush = Brush.linearGradient(
+                colors = listOf(VpnMaxColors.PanelHi, VpnMaxColors.Ink),
+                start = Offset.Zero,
+                end = Offset(s, s),
+            ),
+            cornerRadius = r,
+        )
+        drawRoundRect(
+            color = VpnMaxColors.Line,
+            cornerRadius = r,
+            style = Stroke(width = (s * 0.017f).coerceAtLeast(1f)),
+        )
+
+        // Escudo principal
+        val shield = Path().apply {
+            moveTo(s * 0.50f, s * 0.142f)
+            lineTo(s * 0.792f, s * 0.250f)
+            lineTo(s * 0.792f, s * 0.492f)
+            cubicTo(
+                s * 0.792f, s * 0.667f,
+                s * 0.667f, s * 0.792f,
+                s * 0.50f, s * 0.867f,
+            )
+            cubicTo(
+                s * 0.333f, s * 0.792f,
+                s * 0.208f, s * 0.667f,
+                s * 0.208f, s * 0.492f,
+            )
+            lineTo(s * 0.208f, s * 0.250f)
+            close()
+        }
+        drawPath(path = shield, color = VpnMaxColors.Panel)
+
+        // Segundo plano derecho del escudo
+        val rightHalf = Path().apply {
+            moveTo(s * 0.50f, s * 0.167f)
+            lineTo(s * 0.767f, s * 0.267f)
+            lineTo(s * 0.767f, s * 0.492f)
+            cubicTo(
+                s * 0.767f, s * 0.650f,
+                s * 0.650f, s * 0.767f,
+                s * 0.50f, s * 0.833f,
+            )
+            close()
+        }
+        drawPath(path = rightHalf, color = VpnMaxColors.PanelHi.copy(alpha = 0.75f))
+
+        // Borde lima del escudo
+        drawPath(
+            path = shield,
+            brush = Brush.verticalGradient(
+                colors = listOf(Color(0xFFC8FF4D), Color(0xFF9BE01E)),
+                startY = s * 0.142f,
+                endY = s * 0.867f,
+            ),
+            style = Stroke(width = s * 0.042f, join = StrokeJoin.Round),
+        )
+
+        // Barra superior lima
         drawRoundRect(
             color = VpnMaxColors.Signal,
-            cornerRadius = CornerRadius(s * 0.30f),
+            topLeft = Offset(s * 0.433f, s * 0.225f),
+            size = Size(s * 0.133f, s * 0.033f),
+            cornerRadius = CornerRadius(s * 0.017f),
         )
-        val path = Path().apply {
-            moveTo(s * 0.27f, s * 0.70f)
-            lineTo(s * 0.27f, s * 0.32f)
-            lineTo(s * 0.50f, s * 0.56f)
-            lineTo(s * 0.73f, s * 0.32f)
-            lineTo(s * 0.73f, s * 0.70f)
+
+        // M principal
+        val mPath = Path().apply {
+            moveTo(s * 0.333f, s * 0.608f)
+            lineTo(s * 0.333f, s * 0.367f)
+            lineTo(s * 0.50f, s * 0.525f)
+            lineTo(s * 0.667f, s * 0.367f)
+            lineTo(s * 0.667f, s * 0.608f)
         }
         drawPath(
-            path = path,
-            color = VpnMaxColors.OnSignal,
-            style = Stroke(width = s * 0.11f, cap = StrokeCap.Round, join = StrokeJoin.Round),
+            path = mPath,
+            color = VpnMaxColors.Text,
+            style = Stroke(width = s * 0.058f, cap = StrokeCap.Round, join = StrokeJoin.Round),
+        )
+
+        // Vértice de señal en Hielo
+        val iceAccent = Path().apply {
+            moveTo(s * 0.425f, s * 0.454f)
+            lineTo(s * 0.50f, s * 0.525f)
+            lineTo(s * 0.575f, s * 0.454f)
+        }
+        drawPath(
+            path = iceAccent,
+            color = VpnMaxColors.Ice,
+            style = Stroke(width = s * 0.058f, cap = StrokeCap.Round, join = StrokeJoin.Round),
         )
     }
 }

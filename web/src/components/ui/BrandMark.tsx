@@ -3,15 +3,42 @@ export function LogoM({ size = 30 }: { size?: number }) {
     <svg
       width={size}
       height={size}
-      viewBox="0 0 64 64"
+      viewBox="0 0 120 120"
       className="shrink-0"
       aria-hidden="true"
     >
-      <rect width="64" height="64" rx="18" fill="#B6F23B" />
+      <defs>
+        <linearGradient id="vpnmax-bg" x1="0" y1="0" x2="1" y2="1">
+          <stop offset="0%" stopColor="#171A20" />
+          <stop offset="100%" stopColor="#07080A" />
+        </linearGradient>
+        <linearGradient id="vpnmax-lime" x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0%" stopColor="#C8FF4D" />
+          <stop offset="100%" stopColor="#9BE01E" />
+        </linearGradient>
+      </defs>
+      <rect width="120" height="120" rx="28" fill="url(#vpnmax-bg)" stroke="#242933" strokeWidth="2" />
       <path
-        d="M17.3 44.8 L17.3 20.5 L32 35.8 L46.7 20.5 L46.7 44.8"
+        d="M60 17 L95 30 V59 C95 80 80 95 60 104 C40 95 25 80 25 59 V30 Z"
+        fill="#101215"
+        stroke="url(#vpnmax-lime)"
+        strokeWidth="5"
+        strokeLinejoin="round"
+      />
+      <path d="M60 20 L92 32 V59 C92 78 78 92 60 100 Z" fill="#171A20" opacity="0.75" />
+      <rect x="52" y="27" width="16" height="4" rx="2" fill="#B6F23B" />
+      <path
+        d="M40 73 V44 L60 63 L80 44 V73"
         fill="none"
-        stroke="#0B1203"
+        stroke="#F4F6F8"
+        strokeWidth="7"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+      <path
+        d="M51 54.5 L60 63 L69 54.5"
+        fill="none"
+        stroke="#8FD3FF"
         strokeWidth="7"
         strokeLinecap="round"
         strokeLinejoin="round"
