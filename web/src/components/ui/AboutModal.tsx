@@ -1,9 +1,48 @@
-import { Sparkles, X } from 'lucide-react'
+import { Code2, Mail, MessageCircle, Share2, Sparkles, X } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { LogoM } from './BrandMark'
 
 const TAGLINE = 'Tu conexión, sin fronteras.'
 const EASTER_TAPS = 7
+
+const SOCIAL_LINKS = [
+  {
+    title: 'Correo',
+    subtitle: 'carlosmaxwell93',
+    href: 'mailto:carlosmaxwell93@gmail.com?subject=VPN%20Max',
+    accent: '#8FD3FF',
+    bgClass: 'bg-[#8FD3FF]/15 text-[#8FD3FF]',
+    borderClass: 'border-[#8FD3FF]/25 hover:border-[#8FD3FF]/55',
+    Icon: Mail,
+  },
+  {
+    title: 'WhatsApp',
+    subtitle: '+53 55770892',
+    href: 'https://wa.me/5355770892?text=Hola%2C%20te%20escribo%20desde%20VPN%20Max',
+    accent: '#B6F23B',
+    bgClass: 'bg-[#B6F23B]/15 text-[#B6F23B]',
+    borderClass: 'border-[#B6F23B]/25 hover:border-[#B6F23B]/55',
+    Icon: MessageCircle,
+  },
+  {
+    title: 'GitHub',
+    subtitle: '@MaxxCode93',
+    href: 'https://github.com/MaxxCode93',
+    accent: '#F4F6F8',
+    bgClass: 'bg-[#F4F6F8]/10 text-[#F4F6F8]',
+    borderClass: 'border-[#F4F6F8]/20 hover:border-[#F4F6F8]/45',
+    Icon: Code2,
+  },
+  {
+    title: 'Facebook',
+    subtitle: 'carlos.maxwell93',
+    href: 'https://facebook.com/carlos.maxwell93',
+    accent: '#5B9BFF',
+    bgClass: 'bg-[#5B9BFF]/15 text-[#5B9BFF]',
+    borderClass: 'border-[#5B9BFF]/25 hover:border-[#5B9BFF]/55',
+    Icon: Share2,
+  },
+] as const
 
 export function AboutModal({
   open,
@@ -198,19 +237,52 @@ export function AboutModal({
           </span>
         </div>
 
-        {/* Credits Panel */}
-        <div className="mt-6 w-full rounded-2xl border border-[#242933] bg-[#101215]/90 px-5 py-2 text-sm backdrop-blur-md">
-          <div className="flex items-center justify-between border-b border-[#1A1E26] py-3">
-            <span className="text-[#9097A6]">Plataforma</span>
-            <span className="font-mono font-semibold text-[#F4F6F8]">Web & Android</span>
+        {/* Developer & Social Card */}
+        <div className="mt-6 w-full rounded-2xl border border-[#242933] bg-[#101215]/95 p-4 text-left backdrop-blur-md">
+          <div className="flex items-center gap-3">
+            <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-gradient-to-br from-[#B6F23B] to-[#8FD3FF] p-[2px]">
+              <div className="flex h-full w-full items-center justify-center rounded-full bg-[#171A20] text-sm font-black tracking-wide text-[#B6F23B]">
+                CM
+              </div>
+            </div>
+            <div className="min-w-0 flex-1">
+              <div className="flex flex-wrap items-center gap-1.5">
+                <span className="truncate text-sm font-bold text-[#F4F6F8]">Carlos Maxwell</span>
+                <span className="rounded-full bg-[#B6F23B]/15 px-2 py-0.5 text-[10px] font-bold text-[#B6F23B]">
+                  @Maxwell
+                </span>
+              </div>
+              <p className="mt-0.5 text-xs text-[#9097A6]">RhaSoft Team · 2026</p>
+            </div>
+            <span className="shrink-0 rounded-lg border border-[#8FD3FF]/30 bg-[#8FD3FF]/10 px-2.5 py-1 font-mono text-[11px] font-semibold text-[#8FD3FF]">
+              Web &amp; Android
+            </span>
           </div>
-          <div className="flex items-center justify-between border-b border-[#1A1E26] py-3">
-            <span className="text-[#9097A6]">Creado por</span>
-            <span className="font-semibold text-[#F4F6F8]">Maxwell</span>
-          </div>
-          <div className="flex items-center justify-between py-3">
-            <span className="text-[#9097A6]">Equipo</span>
-            <span className="font-semibold text-[#F4F6F8]">RhaSoft Team 2026</span>
+
+          <div className="my-3.5 h-px w-full bg-[#1A1E26]" />
+
+          <p className="mb-2.5 text-[10px] font-bold tracking-[0.14em] text-[#5D6575] uppercase">
+            Contacto y redes
+          </p>
+
+          <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+            {SOCIAL_LINKS.map(({ title, subtitle, href, bgClass, borderClass, Icon }) => (
+              <a
+                key={title}
+                href={href}
+                target={href.startsWith('http') ? '_blank' : undefined}
+                rel={href.startsWith('http') ? 'noopener noreferrer' : undefined}
+                className={`flex items-center gap-2.5 rounded-xl border bg-[#171A20] px-3 py-2.5 transition-all active:scale-[0.98] ${borderClass}`}
+              >
+                <span className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-lg ${bgClass}`}>
+                  <Icon className="h-4 w-4" />
+                </span>
+                <span className="min-w-0 flex-1">
+                  <span className="block text-xs font-bold text-[#F4F6F8]">{title}</span>
+                  <span className="block truncate text-[11px] text-[#9097A6]">{subtitle}</span>
+                </span>
+              </a>
+            ))}
           </div>
         </div>
 
