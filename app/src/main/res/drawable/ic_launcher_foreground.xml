@@ -1,0 +1,58 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+
+    <!-- Cuerpo del escudo -->
+    <path
+        android:fillColor="#FF101215"
+        android:pathData="M54,22.7 L79.2,32.0 V52.9 C79.2,68.0 68.4,78.8 54,85.3 C39.6,78.8 28.8,68.0 28.8,52.9 V32.0 Z"
+        android:strokeLineJoin="round"
+        android:strokeWidth="3.8">
+        <aapt:attr name="android:strokeColor">
+            <gradient
+                android:endX="54"
+                android:endY="85.3"
+                android:startX="54"
+                android:startY="22.7"
+                android:type="linear">
+                <item
+                    android:color="#FFC8FF4D"
+                    android:offset="0.0" />
+                <item
+                    android:color="#FF9BE01E"
+                    android:offset="1.0" />
+            </gradient>
+        </aapt:attr>
+    </path>
+
+    <!-- Segundo plano derecho del escudo -->
+    <path
+        android:fillAlpha="0.75"
+        android:fillColor="#FF171A20"
+        android:pathData="M54,24.8 L77.0,33.5 V52.9 C77.0,66.6 67.0,76.7 54,82.4 Z" />
+
+    <!-- Barra superior lima -->
+    <path
+        android:fillColor="#FFB6F23B"
+        android:pathData="M49.6,29.9 h8.8 a1.4,1.4 0 0 1 1.4,1.4 v0 a1.4,1.4 0 0 1 -1.4,1.4 h-8.8 a1.4,1.4 0 0 1 -1.4,-1.4 v0 a1.4,1.4 0 0 1 1.4,-1.4 z" />
+
+    <!-- M principal -->
+    <path
+        android:pathData="M39.6,63.0 V42.1 L54,55.8 L68.4,42.1 V63.0"
+        android:strokeColor="#FFF4F6F8"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round"
+        android:strokeWidth="5.2" />
+
+    <!-- Núcleo de señal en Hielo -->
+    <path
+        android:pathData="M47.5,49.7 L54,55.8 L60.5,49.7"
+        android:strokeColor="#FF8FD3FF"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round"
+        android:strokeWidth="5.2" />
+</vector>
