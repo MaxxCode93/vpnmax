@@ -126,6 +126,8 @@ y publica el APK como asset de una release. Tamaño actual: **~5 MB**.
 - `usesCleartextTraffic=false`. La confianza TLS no se improvisa: `network_security_config.xml` solo acepta
   **nuestro certificado** (`res/raw/api_cert.pem`) además del almacén del sistema, y encima va un
   `CertificatePinner` con el SHA-256 de la clave pública del servidor.
+- El rate limiting de registro extrae la IP real tras Cloudflare/Nginx (`CF-Connecting-IP` / `X-Forwarded-For`),
+  `/auth/refresh` respeta el modo mantenimiento, y los comprobantes de pago se sirven con `X-Content-Type-Options: nosniff`.
 - **Renovar el certificado exige** actualizar `res/raw/api_cert.pem` y `TlsPinning.API_SPKI_SHA256` y publicar
   la app.
 - MariaDB escucha solo en loopback; los endpoints internos exigen token; panel con CSP, cookie httponly y
@@ -140,7 +142,7 @@ y publica el APK como asset de una release. Tamaño actual: **~5 MB**.
 
 1. **F2** — registro dentro de la app, consumo en vivo y estados de error finos.
 2. **F3** — kill switch, reconexión automática y notificación persistente del túnel.
-3. **F4** — pulido visual: animaciones de entrada, tipografía e iconografía propias.
+3. **F4** — pulido visual: animaciones de entrada, tipografía e iconografía propias *(icono adaptativo **Escudo Dúo** integrado en app y web)*.
 4. **F5** — QA, firma de release definitiva, política de privacidad y Play listing (o APK directo).
 5. **Producción** — `ufw`, 2FA, backups cifrados fuera del VPS y segundo VPS solo para la VPN.
 

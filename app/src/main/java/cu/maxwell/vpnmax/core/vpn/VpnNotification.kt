@@ -24,11 +24,24 @@ object VpnNotification : GoBackend.NotificationProvider {
 
     private const val CHANNEL_ID = "vpn_status"
     private const val ID = 1001
+    @Volatile
+    private var sessionStartedAtMs: Long = 0L
+
+    fun markSessionStarted() {
+        sessionStartedAtMs = System.currentTimeMillis()
+    }
+
+    fun clearSession() {
+        sessionStartedAtMs = 0L
+    }
 
     override fun getNotificationId(): Int = ID
 
     override fun buildNotification(context: Context, stopAction: PendingIntent): Notification {
         ensureChannel(context)
+        if (sessionStartedAtMs == 0L) {
+            sessionStartedAtMs = System.currentTimeMillis()
+        }
 
         val open = PendingIntent.getActivity(
             context,
@@ -45,7 +58,7 @@ object VpnNotification : GoBackend.NotificationProvider {
             .setOngoing(true)
             .setOnlyAlertOnce(true)
             .setShowWhen(true)
-            .setWhen(System.currentTimeMillis())
+            .setWhen(sessionStartedAtMs)
             .setUsesChronometer(true)
             .setCategory(Notification.CATEGORY_SERVICE)
             .setVisibility(Notification.VISIBILITY_PUBLIC)

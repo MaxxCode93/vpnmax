@@ -16,6 +16,17 @@ router = APIRouter(prefix="/auth", tags=["auth"])
 bearer = HTTPBearer(auto_error=False)
 
 
+def _client_ip(request: Request) -> str:
+    """Obtiene la IP real del cliente detrás de Cloudflare / Nginx."""
+    cf_ip = (request.headers.get("cf-connecting-ip") or "").strip()
+    if cf_ip:
+        return cf_ip
+    xff = (request.headers.get("x-forwarded-for") or "").strip()
+    if xff:
+        return xff.split(",")[0].strip()
+    return request.client.host if request.client else "desconocido"
+
+
 def get_system_settings(db: Session) -> SystemSettings:
     row = db.get(SystemSettings, 1)
     if row is None:
@@ -60,7 +71,7 @@ def register(request: Request, payload: Credentials, db: Session = Depends(get_d
             detail="El registro de nuevas cuentas está deshabilitado temporalmente.",
         )
     # Cada alta cuenta como intento: limita el alta masiva de cuentas desde una misma conexión.
-    client = request.client.host if request.client else "desconocido"
+    client = _client_ip(request)
     key = key_for("registro", client)
     espera = limiter.remaining_lock(key)
     if espera:
@@ -102,9 +113,6 @@ def login(payload: Credentials, db: Session = Depends(get_db)):
         raise HTTPException(status_code=403, detail="Cuenta suspendida")
     cfg = get_system_settings(db)
     if cfg.maintenance_mode and not user.is_admin:
-        raise HTTPException(status_code=503, detail="Sistema en modo mantenimiento")
-    cfg = get_system_settings(db)
-    if cfg.maintenance_mode and not user.is_admin:
         raise HTTPException(
             status_code=503,
             detail="Sistema en modo mantenimiento. Solo acceso para administradores.",
@@ -142,5 +150,11 @@ def refresh(
         raise HTTPException(status_code=401, detail="Usuario inexistente")
     if not user.is_active:
         raise HTTPException(status_code=403, detail="Cuenta suspendida")
+    cfg = get_system_settings(db)
+    if cfg.maintenance_mode and not user.is_admin:
+        raise HTTPException(
+            status_code=503,
+            detail="Sistema en modo mantenimiento. Solo acceso para administradores.",
+        )
 
     return TokenPair(access=create_token(user.id, "access"), refresh=create_token(user.id, "refresh"))

@@ -166,7 +166,13 @@ def get_proof(request_id: int, user: User = Depends(current_user), db: Session =
     file_path = Path(settings().proof_upload_dir) / Path(req.proof_filename).name
     if not file_path.is_file():
         raise HTTPException(status_code=404, detail="Archivo de captura no disponible")
-    return FileResponse(file_path, headers={"Cache-Control": "private, max-age=300"})
+    return FileResponse(
+        file_path,
+        headers={
+            "Cache-Control": "private, max-age=300",
+            "X-Content-Type-Options": "nosniff",
+        },
+    )
 
 
 @router.get("", response_model=list[PurchaseOut])

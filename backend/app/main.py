@@ -1,4 +1,5 @@
 from contextlib import asynccontextmanager
+import logging
 
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
@@ -16,6 +17,11 @@ WEB_ADMIN_URL = "https://vpnmax.rhasoft.tech"
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
+    cfg = settings()
+    if cfg.jwt_secret == "dev-only-secret-change-me":
+        logging.getLogger("vpnmax").warning("jwt_secret usa el valor por defecto de desarrollo; cámbialo en .env")
+    if cfg.internal_token == "cambiar-en-produccion":
+        logging.getLogger("vpnmax").warning("internal_token usa el valor por defecto de desarrollo; cámbialo en .env")
     Base.metadata.create_all(bind=engine)
     db = SessionLocal()
     try:
