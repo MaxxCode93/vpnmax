@@ -1,10 +1,15 @@
 package cu.maxwell.vpnmax.ui.status
 
+import android.content.Context
+import android.content.Intent
+import android.net.Uri
+import android.widget.Toast
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.spring
@@ -14,6 +19,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -28,6 +34,7 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
@@ -42,10 +49,14 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.scale
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.TileMode
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
@@ -55,8 +66,10 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import cu.maxwell.vpnmax.BuildConfig
 import cu.maxwell.vpnmax.ui.components.ButtonTone
 import cu.maxwell.vpnmax.ui.components.Panel
 import cu.maxwell.vpnmax.ui.components.SignalButton
@@ -71,6 +84,10 @@ import kotlin.math.hypot
 import kotlin.math.sin
 
 private const val TAGLINE = "Tu conexión, sin fronteras."
+private const val EMAIL = "carlosmaxwell93@gmail.com"
+private const val WHATSAPP = "5355770892"
+private const val GITHUB = "https://github.com/MaxxCode93"
+private const val FACEBOOK = "https://facebook.com/carlos.maxwell93"
 
 /** Toques sobre el logo para desbloquear el mensaje oculto. */
 private const val EASTER_TAPS = 7
@@ -152,37 +169,153 @@ fun AboutModal(onClose: () -> Unit, modifier: Modifier = Modifier) {
             }
             Spacer(Modifier.height(14.dp))
 
-            // ------------------------------------------------------ datos
-            Reveal(delayMillis = 400) {
+            // ------------------------------------------------------ tarjeta dev & redes
+            Reveal(delayMillis = 360) {
                 Panel(
                     modifier = Modifier.fillMaxWidth(),
-                    contentPadding = PaddingValues(horizontal = 18.dp, vertical = 6.dp),
+                    contentPadding = PaddingValues(16.dp),
                 ) {
-                    AboutRow("Versión", version, mono = true)
-                    AboutDivider()
-                    AboutRow("Creado por", "Maxwell")
-                    AboutDivider()
-                    AboutRow("Equipo", "RhaSoft Team")
-                }
-            }
-            Spacer(Modifier.height(14.dp))
+                    // Cabecera de creador + versión
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(46.dp)
+                                .clip(CircleShape)
+                                .background(
+                                    Brush.linearGradient(
+                                        listOf(VpnMaxColors.Signal, VpnMaxColors.Ice),
+                                    ),
+                                )
+                                .padding(2.dp)
+                                .clip(CircleShape)
+                                .background(VpnMaxColors.PanelHi),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Text(
+                                text = "CM",
+                                color = VpnMaxColors.Signal,
+                                fontSize = 15.sp,
+                                fontWeight = FontWeight.Black,
+                                letterSpacing = 0.5.sp,
+                            )
+                        }
+                        Spacer(Modifier.width(12.dp))
+                        Column(modifier = Modifier.weight(1f)) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            ) {
+                                Text(
+                                    text = "Carlos Maxwell",
+                                    color = VpnMaxColors.Text,
+                                    fontSize = 15.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                                Text(
+                                    text = "@Maxwell",
+                                    color = VpnMaxColors.Signal,
+                                    fontSize = 10.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    modifier = Modifier
+                                        .clip(CircleShape)
+                                        .background(VpnMaxColors.Signal.copy(alpha = 0.12f))
+                                        .padding(horizontal = 7.dp, vertical = 2.dp),
+                                )
+                            }
+                            Text(
+                                text = "RhaSoft Team · 2026",
+                                color = VpnMaxColors.Muted,
+                                fontSize = 12.sp,
+                                modifier = Modifier.padding(top = 2.dp),
+                            )
+                        }
+                        Text(
+                            text = "v$version (${BuildConfig.VERSION_CODE})",
+                            color = VpnMaxColors.Ice,
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            fontFamily = VpnMaxMono,
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(8.dp))
+                                .background(VpnMaxColors.Ice.copy(alpha = 0.10f))
+                                .border(1.dp, VpnMaxColors.Ice.copy(alpha = 0.28f), RoundedCornerShape(8.dp))
+                                .padding(horizontal = 8.dp, vertical = 4.dp),
+                        )
+                    }
 
-            // ---------------------------------------------------- créditos
-            Reveal(delayMillis = 550) {
-                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    Spacer(Modifier.height(14.dp))
+                    AboutDivider()
+                    Spacer(Modifier.height(12.dp))
+
                     Text(
-                        text = "Crafted by Maxwell",
-                        color = VpnMaxColors.Muted,
-                        fontSize = 13.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        letterSpacing = 0.5.sp,
-                    )
-                    Text(
-                        text = "RhaSoft Team 2026",
+                        text = "CONTACTO Y REDES",
                         color = VpnMaxColors.Faint,
-                        fontSize = 11.sp,
-                        modifier = Modifier.padding(top = 2.dp),
+                        fontSize = 10.sp,
+                        fontWeight = FontWeight.Bold,
+                        letterSpacing = 1.3.sp,
                     )
+                    Spacer(Modifier.height(10.dp))
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        SocialTile(
+                            title = "Correo",
+                            subtitle = "carlosmaxwell93",
+                            accent = VpnMaxColors.Ice,
+                            kind = SocialKind.Email,
+                            modifier = Modifier.weight(1f),
+                        ) {
+                            context.openExternal(
+                                Intent(Intent.ACTION_SENDTO, Uri.parse("mailto:$EMAIL"))
+                                    .putExtra(Intent.EXTRA_SUBJECT, "VPN Max"),
+                            )
+                        }
+                        SocialTile(
+                            title = "WhatsApp",
+                            subtitle = "+53 55770892",
+                            accent = VpnMaxColors.Signal,
+                            kind = SocialKind.WhatsApp,
+                            modifier = Modifier.weight(1f),
+                        ) {
+                            context.openExternal(
+                                Intent(
+                                    Intent.ACTION_VIEW,
+                                    Uri.parse("https://wa.me/$WHATSAPP?text=" + Uri.encode("Hola, te escribo desde VPN Max")),
+                                ),
+                            )
+                        }
+                    }
+                    Spacer(Modifier.height(10.dp))
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        SocialTile(
+                            title = "GitHub",
+                            subtitle = "@MaxxCode93",
+                            accent = VpnMaxColors.Text,
+                            kind = SocialKind.GitHub,
+                            modifier = Modifier.weight(1f),
+                        ) {
+                            context.openExternal(Intent(Intent.ACTION_VIEW, Uri.parse(GITHUB)))
+                        }
+                        SocialTile(
+                            title = "Facebook",
+                            subtitle = "carlos.maxwell93",
+                            accent = Color(0xFF5B9BFF),
+                            kind = SocialKind.Facebook,
+                            modifier = Modifier.weight(1f),
+                        ) {
+                            context.openExternal(Intent(Intent.ACTION_VIEW, Uri.parse(FACEBOOK)))
+                        }
+                    }
                 }
             }
             Spacer(Modifier.height(14.dp))
@@ -481,23 +614,146 @@ private fun FeaturePill(text: String) {
     )
 }
 
+private enum class SocialKind { Email, WhatsApp, GitHub, Facebook }
+
 @Composable
-private fun AboutRow(label: String, value: String, mono: Boolean = false) {
+private fun SocialTile(
+    title: String,
+    subtitle: String,
+    accent: Color,
+    kind: SocialKind,
+    modifier: Modifier = Modifier,
+    onClick: () -> Unit,
+) {
+    val interaction = remember { MutableInteractionSource() }
+    val pressed by interaction.collectIsPressedAsState()
+    val scale by animateFloatAsState(
+        targetValue = if (pressed) 0.96f else 1f,
+        animationSpec = spring(stiffness = Spring.StiffnessMediumLow),
+        label = "social-scale",
+    )
+    val shape = RoundedCornerShape(14.dp)
+
     Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(vertical = 11.dp),
-        horizontalArrangement = Arrangement.SpaceBetween,
+        modifier = modifier
+            .scale(scale)
+            .clip(shape)
+            .background(VpnMaxColors.PanelHi)
+            .border(1.dp, accent.copy(alpha = 0.25f), shape)
+            .clickable(
+                interactionSource = interaction,
+                indication = null,
+                role = Role.Button,
+                onClick = onClick,
+            )
+            .padding(horizontal = 11.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(9.dp),
     ) {
-        Text(text = label, color = VpnMaxColors.Muted, fontSize = 13.sp)
-        Text(
-            text = value,
-            color = VpnMaxColors.Text,
-            fontSize = 13.sp,
-            fontWeight = FontWeight.SemiBold,
-            fontFamily = if (mono) VpnMaxMono else null,
-        )
+        Box(
+            modifier = Modifier
+                .size(30.dp)
+                .clip(RoundedCornerShape(9.dp))
+                .background(accent.copy(alpha = 0.14f)),
+            contentAlignment = Alignment.Center,
+        ) {
+            SocialGlyph(kind = kind, color = accent)
+        }
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = title,
+                color = VpnMaxColors.Text,
+                fontSize = 12.sp,
+                fontWeight = FontWeight.Bold,
+                maxLines = 1,
+            )
+            Text(
+                text = subtitle,
+                color = VpnMaxColors.Muted,
+                fontSize = 10.sp,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+    }
+}
+
+@Composable
+private fun SocialGlyph(kind: SocialKind, color: Color) {
+    Canvas(Modifier.size(16.dp)) {
+        val w = size.width
+        val h = size.height
+        val stroke = Stroke(width = 1.7.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round)
+        when (kind) {
+            SocialKind.Email -> {
+                drawRoundRect(
+                    color = color,
+                    topLeft = Offset(w * 0.08f, h * 0.20f),
+                    size = Size(w * 0.84f, h * 0.60f),
+                    cornerRadius = CornerRadius(2.5.dp.toPx()),
+                    style = stroke,
+                )
+                val flap = Path().apply {
+                    moveTo(w * 0.12f, h * 0.25f)
+                    lineTo(w * 0.50f, h * 0.56f)
+                    lineTo(w * 0.88f, h * 0.25f)
+                }
+                drawPath(flap, color = color, style = stroke)
+            }
+            SocialKind.WhatsApp -> {
+                val bubble = Path().apply {
+                    moveTo(w * 0.50f, h * 0.10f)
+                    cubicTo(w * 0.78f, h * 0.10f, w * 0.90f, h * 0.30f, w * 0.90f, h * 0.50f)
+                    cubicTo(w * 0.90f, h * 0.72f, w * 0.73f, h * 0.88f, w * 0.50f, h * 0.88f)
+                    lineTo(w * 0.32f, h * 0.88f)
+                    lineTo(w * 0.14f, h * 0.92f)
+                    lineTo(w * 0.20f, h * 0.74f)
+                    cubicTo(w * 0.12f, h * 0.65f, w * 0.10f, h * 0.58f, w * 0.10f, h * 0.50f)
+                    cubicTo(w * 0.10f, h * 0.26f, w * 0.28f, h * 0.10f, w * 0.50f, h * 0.10f)
+                    close()
+                }
+                drawPath(bubble, color = color, style = stroke)
+                val phone = Path().apply {
+                    moveTo(w * 0.36f, h * 0.36f)
+                    quadraticTo(w * 0.42f, h * 0.58f, w * 0.64f, h * 0.64f)
+                }
+                drawPath(phone, color = color, style = stroke)
+            }
+            SocialKind.GitHub -> {
+                // Corchetes de código </>
+                val left = Path().apply {
+                    moveTo(w * 0.36f, h * 0.26f)
+                    lineTo(w * 0.12f, h * 0.50f)
+                    lineTo(w * 0.36f, h * 0.74f)
+                }
+                val right = Path().apply {
+                    moveTo(w * 0.64f, h * 0.26f)
+                    lineTo(w * 0.88f, h * 0.50f)
+                    lineTo(w * 0.64f, h * 0.74f)
+                }
+                drawPath(left, color = color, style = stroke)
+                drawPath(right, color = color, style = stroke)
+                drawLine(color, Offset(w * 0.56f, h * 0.22f), Offset(w * 0.44f, h * 0.78f), stroke.width, StrokeCap.Round)
+            }
+            SocialKind.Facebook -> {
+                drawCircle(color = color, radius = w * 0.44f, style = stroke)
+                val f = Path().apply {
+                    moveTo(w * 0.60f, h * 0.26f)
+                    lineTo(w * 0.52f, h * 0.26f)
+                    cubicTo(w * 0.46f, h * 0.26f, w * 0.45f, h * 0.30f, w * 0.45f, h * 0.36f)
+                    lineTo(w * 0.45f, h * 0.76f)
+                    moveTo(w * 0.35f, h * 0.50f)
+                    lineTo(w * 0.58f, h * 0.50f)
+                }
+                drawPath(f, color = color, style = stroke)
+            }
+        }
+    }
+}
+
+private fun Context.openExternal(intent: Intent) {
+    runCatching { startActivity(intent) }.onFailure {
+        Toast.makeText(this, "No hay aplicación disponible para abrir este enlace.", Toast.LENGTH_SHORT).show()
     }
 }
 
